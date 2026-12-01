@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "repository": "masudaayano156/moa-theme-viewer",
+  "version": "0.9.4",
+  "version_code": 25,
+  "package": "app.moa.client",
+  "source_commit": "ff3e1a6d73346209bd8a95016d819d714399eeb4",
+  "embedded_vcs_revision": "ff3e1a6d73346209bd8a95016d819d714399eeb4",
+  "certificate_sha256": "d425e1a47b90276aefb8d8ae1617fd44b0528113be25712faea20079b1211993",
+  "apk": {
+    "filename": "moa-0.9.4.apk",
+    "bytes": 1210758,
+    "sha256": "b20522b7832fe5016100f8e36e81d2cec1df6d0e4d4866e1d343f34d096a1e81",
+    "url": "https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.4/moa-0.9.4.apk"
+  },
+  "permissions": [
+    {
+      "name": "android.permission.INTERNET",
+      "max_sdk": null
+    },
+    {
+      "name": "android.permission.READ_EXTERNAL_STORAGE",
+      "max_sdk": 28
+    },
+    {
+      "name": "android.permission.WRITE_EXTERNAL_STORAGE",
+      "max_sdk": 28
+    }
+  ],
+  "allowed_rebuild_differences": [],
+  "source_content_rebuild_verified": true,
+  "bit_exact_reproduction": false,
+  "provenance_note": "All 99 packaged entries match the independent clean checkout rebuild. Raw ZIP bytes after removing the signing block are different.",
+  "firebase_sdk_removed": true,
+  "external_antivirus": {
+    "status": "completed",
+    "url": "https://www.virustotal.com/gui/file/b20522b7832fe5016100f8e36e81d2cec1df6d0e4d4866e1d343f34d096a1e81",
+    "analysis_date_utc": "2026-12-01T01:58:33Z",
+    "malicious_detections": 0,
+    "undetected_engines": 66,
+    "unsupported_engines": 6,
+    "timeout_engines": 0
+  },
+  "ci_verification": {
+    "status": "pending"
+  }
+}

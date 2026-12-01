@@ -10,6 +10,24 @@
 - [발견 사항과 수정 기록](source-review.md)
 - [공개 자동 검사 실행 기록](https://github.com/masudaayano156/moa-theme-viewer/actions)
 
+## 0.9.4 검사 결과
+
+APK SHA-256은 `b20522b7832fe5016100f8e36e81d2cec1df6d0e4d4866e1d343f34d096a1e81`입니다. [소스 커밋](https://github.com/masudaayano156/moa-theme-viewer/tree/ff3e1a6d73346209bd8a95016d819d714399eeb4) · [APK와 체크섬](https://github.com/masudaayano156/moa-theme-viewer/releases/tag/v0.9.4)
+
+| 검사 | 결과 |
+|---|---|
+| 기능 회귀 검사 | Android 단위 테스트 691개, 웹 회귀 테스트 297개, Android 에뮬레이터 테스트 7개 통과. 댓글의 등록 응답과 삭제 확인창의 터치를 오프라인 모의 게시글로 검증했습니다. [기능 검사](reports/v0.9.4-review.json) |
+| APK | 1,210,758바이트. 패키지·버전·배포 서명을 확인했습니다. [서명과 권한](reports/v0.9.4-apk.json) |
+| 독립 재빌드 | 공개 소스를 독립적으로 다시 빌드해 APK 내부 99개 항목의 내용을 대조했습니다. [항목별 대조](reports/v0.9.4-rebuild.json) |
+| VirusTotal | 2026-12-01 10:58:33 KST 기준 악성 탐지 0개, 미탐지 66개, 형식 미지원 6개, 시간 초과 0개. [원본](https://www.virustotal.com/gui/file/b20522b7832fe5016100f8e36e81d2cec1df6d0e4d4866e1d343f34d096a1e81) · [검사 기록](reports/v0.9.4-virustotal.json) |
+| 런타임 의존성 | 16개 조회, 알려진 취약점 일치 0건. [OSV 기록](reports/v0.9.4-dependencies-osv.json) |
+| GitHub 코드 검사 | 열린 CodeQL 경고 10건. [경고와 검토 범위](reports/v0.9.4-codeql.json) |
+| 개인정보·비밀정보 | [검사 범위와 결과](reports/v0.9.4-secret-exclusion.json) |
+
+
+
+
+
 ## 0.9.3 검사 결과
 
 Android 8.0 이상 · 버전 코드 24. 배포용 소스는 `eff08dbe05437096a62a0b91655482b56c23c9ac`입니다. [소스 커밋](https://github.com/masudaayano156/moa-theme-viewer/tree/eff08dbe05437096a62a0b91655482b56c23c9ac) · [릴리스·다운로드](https://github.com/masudaayano156/moa-theme-viewer/releases/tag/v0.9.3) · [사용자 변경 이력](../CHANGELOG.md)
@@ -200,7 +218,7 @@ AI 검토 자료: **1,025,238 bytes, UTF-8, 106개 섹션**. 자료 SHA-256: `34
 Python 3와 Android SDK Build Tools 35.0.0, Java가 준비된 환경에서 실행합니다. 이 도구는 APK를 설치하거나 실행하지 않으며 개인키를 요구하지 않습니다.
 
 ```sh
-python verification/verify_apk.py --apk moa-0.9.3.apk --manifest verification/releases/v0.9.3.json --sdk "$ANDROID_HOME" --report apk-report.json
+python verification/verify_apk.py --apk moa-0.9.4.apk --manifest verification/releases/v0.9.4.json --sdk "$ANDROID_HOME" --report apk-report.json
 ```
 
 재현 빌드는 지정 source commit의 깨끗한 checkout에서 실행해야 합니다. 서명 블록 외의 차이를 숨기지 않습니다. 개인 빌드 로그나 추출한 임시 설정을 이슈·PR·검사 사이트에 올리지 마세요.

@@ -1,6 +1,6 @@
 # 휴대폰 권한
 
-0.9.3 소스의 Manifest에는 `INTERNET`과 Android 8~9용 `WRITE_EXTERNAL_STORAGE`(최대 API 28)를 명시합니다. 최종 서명 APK에서 이 두 권한과 구형 Android의 암묵적 읽기 권한까지 총 3개를 확인했습니다. [0.9.3 권한 선언](https://github.com/masudaayano156/moa-theme-viewer/blob/eff08dbe05437096a62a0b91655482b56c23c9ac/app/src/main/AndroidManifest.xml) · [버전별 APK 검사 결과](verification/README.md)
+0.9.4 소스의 Manifest에는 `INTERNET`과 Android 8~9용 `WRITE_EXTERNAL_STORAGE`(최대 API 28)를 명시합니다. 최종 서명 APK에서 이 두 권한과 구형 Android의 암묵적 읽기 권한까지 총 3개를 확인했습니다. [0.9.4 권한 선언](https://github.com/masudaayano156/moa-theme-viewer/blob/ff3e1a6d73346209bd8a95016d819d714399eeb4/app/src/main/AndroidManifest.xml) · [버전별 APK 검사 결과](verification/README.md)
 
 ## 사용자가 허용하는 권한
 

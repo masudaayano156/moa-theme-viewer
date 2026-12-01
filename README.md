@@ -1,22 +1,16 @@
 # 모아 — 커뮤니티 테마 뷰어
 
-**[모아 0.9.3 미리보기 APK 다운로드](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.3/moa-0.9.3.apk)** · [릴리스와 체크섬](https://github.com/masudaayano156/moa-theme-viewer/releases/tag/v0.9.3) · [버전별 변경 이력](CHANGELOG.md)
+**[모아 0.9.4 미리보기 APK 다운로드](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.4/moa-0.9.4.apk)** · [릴리스와 체크섬](https://github.com/masudaayano156/moa-theme-viewer/releases/tag/v0.9.4) · [버전별 변경 이력](CHANGELOG.md)
 
-Android 8.0 이상. 기존 0.3.2 이상은 삭제하지 않고 업데이트 설치할 수 있습니다. 이름·테마·아이콘은 유지합니다.
+Android 8.0 이상에서 설치할 수 있는 비공식 디시인사이드 테마 뷰어입니다. 기존 사용자는 앱을 삭제하지 않고 업데이트할 수 있습니다.
 
-연결한 웹 커뮤니티의 화면 배치를 선택한 스타일로 바꾸는 비공식 Android 앱입니다. 연결 서비스는 디시인사이드이며, 원본 글·댓글·작성 기능을 이용합니다. 디시인사이드 및 화면 구성에 참고한 서비스의 공식 앱이나 제휴 앱이 아닙니다.
+모아는 디시인사이드 및 테마 디자인에 참고한 서비스와 독립적으로 개발합니다. 디시인사이드 원본 글·댓글·작성 기능을 선택한 화면 스타일로 이용할 수 있습니다.
 
-**0.9.3에서 달라진 점** · 글과 댓글에 사람 확인이 필요하면 입력 내용을 유지한 채 확인하고 **등록**을 다시 누를 수 있습니다. 사진 여러 장 선택·편집과 원본 덮어쓰기 방지를 개선했습니다. 본문 링크에 다음 줄 문장이 붙던 문제와 분할 화면에서 댓글 위치를 잃던 문제도 수정했습니다. [전체 변경 이력](CHANGELOG.md)
+0.9.4에서는 사람 확인 칸이 보이지 않을 때 댓글 등록이 막히던 문제와 게시글 삭제 확인창의 터치를 수정했습니다. 댓글 등록 결과를 확인할 수 없거나 목록 갱신에 실패하면 화면에 안내합니다. [전체 변경 이력](CHANGELOG.md)
 
-설치 전에는 내려받은 APK의 SHA-256과 서명 인증서를 확인할 수 있습니다. [설치 파일 확인 방법](VERIFY.md) · [0.9.3 검사 기록](verification/README.md) · [권한과 용도](PERMISSIONS.md) · [개인정보 안내](PRIVACY.md) · [보안 신고](SECURITY.md)
+APK SHA-256은 `b20522b7832fe5016100f8e36e81d2cec1df6d0e4d4866e1d343f34d096a1e81`입니다. [파일 확인 방법](VERIFY.md) · [휴대폰 권한과 용도](PERMISSIONS.md) · [개인정보 안내](PRIVACY.md)
 
-APK SHA-256은 `e855046de77f6aa753b5931a0e0a4557bd203edb7ceb6762b99b44bdb5f5e58d`입니다.
-
-VirusTotal에서 이 APK를 검사했습니다. 2026-12-01 10:02:35 KST 기준으로 악성 탐지 0개, 미탐지 66개, 파일 형식 미지원 6개, 시간 초과 0개입니다. 미지원 엔진 6개는 이 APK를 판정하지 못했습니다. [VirusTotal 원본](https://www.virustotal.com/gui/file/e855046de77f6aa753b5931a0e0a4557bd203edb7ceb6762b99b44bdb5f5e58d) · [검사 시점 기록](verification/reports/v0.9.3-virustotal.json)
-
-GitHub가 배포 APK를 다시 내려받아 해시·서명과 재빌드한 ZIP 항목 98개의 내용을 확인했습니다. [GitHub APK 재검증](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/46550737498)
-
-사용하는 AI에 검토용 텍스트 파일 하나를 첨부하면 앱 소스 71개, APK에서 읽은 평문 Manifest와 권한, VirusTotal·재빌드·CodeQL 검사 결과를 함께 검토할 수 있습니다. 설치할 때는 APK만 받으면 됩니다. [AI 검토 자료 다운로드 · 1.06 MB](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.3/moa-0.9.3-ai-security-review.txt) · [검토 파일 해시](verification/reports/v0.9.3-ai-review.json)
+VirusTotal 검사 결과는 2026-12-01 10:58:33 KST 기준 악성 탐지 0개, 미탐지 66개, 형식 미지원 6개, 시간 초과 0개입니다. [VirusTotal 원본](https://www.virustotal.com/gui/file/b20522b7832fe5016100f8e36e81d2cec1df6d0e4d4866e1d343f34d096a1e81) · [검증 자료](verification/README.md)
 
 ## 기능
 
