@@ -15,6 +15,8 @@ import android.net.http.SslError;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Build;
+import android.provider.MediaStore;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -27,6 +29,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -96,16 +99,21 @@ public final class BrowserController {
     private final Map<WebView, Dialog> popups = new HashMap<>();
     private final Map<WebView, SiteDialog> siteDialogs = new HashMap<>();
     private final LinkedHashSet<WebView> authenticationDocuments = new LinkedHashSet<>();
+    private final LinkedHashSet<WebView> challengeDocuments = new LinkedHashSet<>();
     private ThemeSpec theme = ThemeSpec.MAIL;
-    private boolean dark, original, loading;
+    private boolean dark, original, loading, mainDocumentCommitted;
     private volatile boolean destroyed;
     private boolean openFavoritesPending, authNavigationPending;
+    private int favoritesProbeDocument = -1;
     private int favoritesGeneration, documentGeneration, accountGeneration, authenticationGeneration, navigationIntentGeneration, foregroundGeneration;
     private float fontScale = 1f;
     private String css = "", script = "", favoritesScript = "", draftScript = "", cleanupScript = "", recoveryUrl = "", draftOwner = "";
     private String communityScript = "", communityCss = "", commentNotificationScript = "", notificationHistoryScript = "";
+    private String composerScript = "";
     private int notificationUnreadCount;
     private boolean notificationInboxOpen;
+    private String requestedWritingBoard;
+    private int generationBeforeWritingLoad;
     private int lastDraftPromptGeneration = -1;
     private AlertDialog draftDialog;
     private long draftRestoreProbeGeneration;
@@ -126,6 +134,7 @@ public final class BrowserController {
     private ValueCallback<Uri[]> fileCallback;
     private WebView fileOwner;
     private boolean filePickerOutstanding, fileMultiple;
+    private static final int MAX_PICKED_DOCUMENTS = 50;
     private boolean mediaPickerOutstanding;
     private AlertDialog fileActionDialog;
     private boolean peerIdentityWaiting, peerPageStale;
@@ -156,11 +165,13 @@ public final class BrowserController {
             script = readAsset("web/detail-layout.js") + "\n" + readAsset("web/skin.js");
             favoritesScript = readAsset("web/account-favorites.js");
             draftScript = readAsset("web/drafts.js");
-            cleanupScript = readAsset("web/page-cleanup.js");
+            cleanupScript = readAsset("web/page-cleanup.js") + ";\n" + readAsset("web/reading-links.js")
+                    + ";\n" + readAsset("web/verification-submit.js");
             communityScript = readAsset("web/community-tools.js");
             commentNotificationScript = readAsset("web/comment-notifications.js");
             notificationHistoryScript = readAsset("web/notification-history.js");
             communityCss = readAsset("web/community-tools.css");
+            composerScript = readAsset("web/open-composer.js");
         } catch (Exception exception) {
             listener.onError("테마 파일을 읽지 못했습니다. 원본 화면으로 이용할 수 있습니다.");
         }
@@ -180,7 +191,7 @@ public final class BrowserController {
     }
 
     private boolean canPullRefresh() {
-        return !destroyed && !browserPaused && !loading && !notificationInboxOpen && presentation == null && navigationCheck == null
+        return !destroyed && !browserPaused && !loading && !isShowingChallenge() && !notificationInboxOpen && presentation == null && navigationCheck == null
                 && !peerIdentityWaiting && !peerPageStale && !authNavigationPending
                 && fullscreenView == null && popups.isEmpty() && siteDialogs.isEmpty()
                 && (draftDialog == null || !draftDialog.isShowing())
@@ -209,6 +220,7 @@ public final class BrowserController {
         catch (RuntimeException unavailableRenderer) { result.accept(false); }
     }
     public String profileName() { return profileName; }
+    boolean isShowingChallenge() { return challengeDocuments.contains(web); }
     public boolean hasPendingAuthentication() { return !destroyed && !authenticationDocuments.isEmpty(); }
     /** True only after the origin-scoped, main-frame message listener was actually installed. */
     private WebView createWebView() {
@@ -218,7 +230,7 @@ public final class BrowserController {
         return created;
     }
     public void openAccountFavorites() {
-        navigationIntentGeneration++;
+        cancelFavoritesNavigation();
         openFavoritesPending = true;
         openInternal("https://m.dcinside.com/aside");
     }
@@ -257,17 +269,26 @@ public final class BrowserController {
                 view.evaluateJavascript(favoritesScript + ";" + favoriteReadScript("begin"),
                     result -> readFavoriteResult(result, generation, 0));
             }
+            private void failLookup() {
+                if (generation != favoritesGeneration || destroyed) return;
+                favoritesGeneration++;
+                updateDraftOwner("");
+                listener.onAccountFavorites("error", Collections.emptyList());
+            }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame() && generation == favoritesGeneration && !destroyed) { favoritesGeneration++; updateDraftOwner(""); listener.onAccountFavorites("error", Collections.emptyList()); }
+                if (request.isForMainFrame()) failLookup();
+            }
+            @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                if (request.isForMainFrame()) failLookup();
             }
             @Override public void onReceivedSslError(WebView view, SslErrorHandler errorHandler, SslError error) {
                 errorHandler.cancel();
-                if (generation == favoritesGeneration && !destroyed) { favoritesGeneration++; updateDraftOwner(""); listener.onAccountFavorites("error", Collections.emptyList()); }
+                failLookup();
             }
             @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
                 container.removeView(view); view.destroy();
                 if (view == favoritesWeb) favoritesWeb = null;
-                if (generation == favoritesGeneration && !destroyed) { favoritesGeneration++; updateDraftOwner(""); listener.onAccountFavorites("error", Collections.emptyList()); }
+                failLookup();
                 return true;
             }
         });
@@ -323,12 +344,28 @@ public final class BrowserController {
         cancelFavoritesNavigation();
         openInternal(url);
     }
+    void openBoardForWriting(String board) {
+        cancelFavoritesNavigation();
+        openInternal(board, true);
+    }
+    boolean isWaitingToCompose() { return requestedWritingBoard != null; }
+
     private void openInternal(String url) {
+        openInternal(url, false);
+    }
+
+    private void openInternal(String url, boolean forWriting) {
         if (destroyed) return;
         if (peerIdentityWaiting) { listener.onError("다른 화면의 로그인 처리가 끝난 뒤 다시 열어 주세요."); return; }
         String mobile = UrlPolicy.mobileReadingUrl(url), target = mobile == null ? url : mobile;
         if (UrlPolicy.isDcHttps(target)) {
-            snapshotDraft(() -> { prepareNavigation(target); web.loadUrl(target); });
+            snapshotDraft(() -> {
+                if (forWriting && (!foregroundAlertOwner || browserPaused)) return;
+                prepareNavigation(target);
+                requestedWritingBoard = forWriting ? target : null;
+                generationBeforeWritingLoad = documentGeneration;
+                web.loadUrl(target);
+            });
         } else {
             openExternal(url);
         }
@@ -342,12 +379,24 @@ public final class BrowserController {
     public void goForward() { if (canGoForward()) { cancelFavoritesNavigation(); snapshotDraft(() -> { prepareHistoryNavigation(1); web.goForward(); }); } }
     public void reload() {
         if (peerIdentityWaiting) { listener.onError("다른 화면의 로그인 처리가 끝난 뒤 새로고침해 주세요."); return; }
-        cancelFavoritesNavigation(); if (!recoveryUrl.isEmpty()) openInternal(recoveryUrl); else snapshotDraft(() -> { beginPresentation(getUrl(), false); web.reload(); });
+        cancelFavoritesNavigation();
+        String target = recoveryUrl;
+        if (target.isEmpty() && presentation != null && presentation.failed && !presentation.committed)
+            target = presentation.url;
+        if (!target.isEmpty() && !presentationUrl(target).equals(presentationUrl(web.getUrl()))) openInternal(target);
+        else snapshotDraft(() -> { beginPresentation(getUrl(), false); web.reload(); });
     }
 
     private void cancelFavoritesNavigation() {
         navigationIntentGeneration++;
         openFavoritesPending = false;
+        requestedWritingBoard = null;
+    }
+
+    private boolean matchesRequestedWritingBoard(String url) {
+        if (requestedWritingBoard == null) return false;
+        String page = documentKey(url);
+        return requestedWritingBoard.equals(page) || (requestedWritingBoard + "/").equals(page);
     }
 
     private boolean isFavoritesPage(String url) {
@@ -379,21 +428,21 @@ public final class BrowserController {
         boolean changed = original != enabled;
         original = enabled;
         refreshDocumentScript();
-        if (changed && !enabled && UrlPolicy.canTheme(getUrl())) beginPresentation(getUrl(), !loading);
+        if (changed && !enabled && UrlPolicy.canTheme(getUrl()))
+            beginPresentation(getUrl(), mainDocumentCommitted || (!loading && !isShowingChallenge()));
         applyTheme();
     }
 
     public void openComposer() {
+        if (isShowingChallenge()) return;
         cancelFavoritesNavigation();
         if (!UrlPolicy.isDcHttps(getUrl())) {
             listener.onError("먼저 글을 작성할 곳을 열어 주세요."); return;
         }
-        // Use the site's own visible action, preserving server routing and permissions.
-        String find = "(()=>{if(document.querySelector('#writeForm'))return 'already-open';const es=[...document.querySelectorAll('a,button,input[type=button]')];"
-            + "const el=es.find(e=>e.getClientRects().length && /^(글쓰기|글 쓰기)$/.test((e.innerText||e.value||e.getAttribute('aria-label')||'').trim()));"
-            + "if(el){el.click();return 'opened';}return document.querySelector('#writeForm')?'already-open':'missing';})()";
-        web.evaluateJavascript(find, result -> {
-            if ("\"missing\"".equals(result)) listener.onError("이 화면에는 글쓰기 버튼이 없습니다. 목록으로 돌아가서 선택해 주세요.");
+        PageContext context = new PageContext();
+        web.evaluateJavascript(composerScript, result -> {
+            if (context.isCurrent() && !"\"opened\"".equals(result) && !"\"already-open\"".equals(result))
+                listener.onError("이 화면에는 글쓰기 버튼이 없습니다. 목록으로 돌아가서 선택해 주세요.");
         });
     }
 
@@ -524,7 +573,7 @@ public final class BrowserController {
 
     /** Accept only bounded messages from this pane's current top-level DC document. */
     private void handleLocalAction(WebView view, String raw, Uri origin, boolean mainFrame) {
-        if (destroyed || view != web || !mainFrame || origin == null || !"https".equals(origin.getScheme())
+        if (destroyed || view != web || isShowingChallenge() || !mainFrame || origin == null || !"https".equals(origin.getScheme())
                 || !"m.dcinside.com".equals(origin.getHost()) || origin.getPort() != -1 && origin.getPort() != 443
                 || !UrlPolicy.canTheme(getUrl()) || raw == null || raw.length() > 2048) return;
         try {
@@ -566,9 +615,8 @@ public final class BrowserController {
         private String pendingDocumentUrl;
 
         private boolean matchesActiveDocument(WebView view, String url) {
-            String active = pendingDocumentUrl == null
-                    ? presentationUrl(view == web ? getUrl() : view.getUrl()) : pendingDocumentUrl;
-            return active.equals(presentationUrl(url));
+            String active = pendingDocumentUrl == null ? (view == web ? getUrl() : view.getUrl()) : pendingDocumentUrl;
+            return presentationUrl(active).equals(presentationUrl(url));
         }
 
         @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -600,7 +648,7 @@ public final class BrowserController {
             }
             // A page redirect or script cannot open another application on its own.
             // Native menu actions call openExternal directly after the user's choice.
-            if (!request.hasGesture()) return true;
+            if (!request.hasGesture() || request.isRedirect()) return true;
             Dialog popup = popups.get(view);
             if (popup != null) handler.post(popup::dismiss);
             openExternal(url); return true;
@@ -608,10 +656,17 @@ public final class BrowserController {
         @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
             if (!isLive(view)) return;
             // getUrl may still identify the previously committed document here.
-            pendingDocumentUrl = presentationUrl(url);
+            pendingDocumentUrl = url;
             cancelPageRequests(view);
-            if (view == web) { peerPageStale = false; notificationInboxOpen = false; }
+            challengeDocuments.remove(view);
+            if (view == web) {
+                mainDocumentCommitted = false;
+                // A queued navigation can start before the other pane's login settles.
+                peerPageStale = peerIdentityWaiting && UrlPolicy.canTheme(url);
+                notificationInboxOpen = false;
+            }
             if (UrlPolicy.isAuthenticationPage(url)) {
+                if (fileOwner != null) deliverFileSelection(null);
                 cancelImageSelection();
                 if (!authNavigationPending) listener.onAuthenticationChanged();
                 authenticationDocuments.add(view);
@@ -638,18 +693,21 @@ public final class BrowserController {
             adPolicy.update(url);
             if (!isFavoritesPage(url) && !UrlPolicy.isAuthenticationPage(url)) openFavoritesPending = false;
             documentGeneration++;
+            if (!matchesRequestedWritingBoard(url)) requestedWritingBoard = null;
+            recoveryUrl = "";
             beginPresentation(url, false);
             dismissDraftDialog();
-            recoveryUrl = "";
             loading = true;
             listener.onPageState(view.getTitle(), url, true);
         }
         @Override public void onPageCommitVisible(WebView view, String url) {
-            if (view != web || !isLive(view)) return;
+            if (view != web || !isLive(view) || !matchesActiveDocument(view, url)
+                    || !presentationUrl(url).equals(presentationUrl(getUrl()))) return;
+            mainDocumentCommitted = true;
             PresentationGate gate = presentation;
             if (gate != null && gate.matchesDocument(url)) {
                 gate.committed = true;
-                if (gate.failed) showPresentationCover(true, presentationMessage.getText().toString());
+                if (gate.failed && !isShowingChallenge()) showPresentationCover(true, presentationMessage.getText().toString());
                 else gate.probe();
             }
         }
@@ -660,12 +718,17 @@ public final class BrowserController {
             pendingDocumentUrl = null;
             cookies.flush();
             if (view != web) {
+                if (challengeDocuments.contains(view)) return;
                 if (UrlPolicy.canTheme(url) && !cleanupScript.isEmpty()) view.evaluateJavascript(cleanupScript, null);
                 if (!UrlPolicy.isAuthenticationPage(url)) settleAuthentication(view);
                 return;
             }
             loading = false;
             swipeRefresh.finishRefresh();
+            if (isShowingChallenge() || (isFavoritesPage(url) && !recoveryUrl.isEmpty())) {
+                listener.onPageState(view.getTitle(), url, false);
+                return;
+            }
             if (UrlPolicy.canTheme(url)) {
                 view.evaluateJavascript(draftScript, null);
                 if (!commentNotificationScript.isEmpty())
@@ -673,15 +736,21 @@ public final class BrowserController {
             }
             applyTheme();
             if (presentation == null) recordRecentArticle();
+            // Title/history notifications may arrive while the previous page is still
+            // visible. Only a completed load that started after this request can write.
+            boolean compose = documentGeneration != generationBeforeWritingLoad && matchesRequestedWritingBoard(url)
+                    && recoveryUrl.isEmpty() && foregroundAlertOwner && !browserPaused && !peerPageStale && !peerIdentityWaiting;
             listener.onPageState(view.getTitle(), url, false);
+            if (compose && isWaitingToCompose()) openComposer();
             offerDraftRestore(url);
-            if (openFavoritesPending && isFavoritesPage(url)) {
-                openFavoritesPending = false;
+            if (openFavoritesPending && isFavoritesPage(url) && favoritesProbeDocument != documentGeneration) {
+                favoritesProbeDocument = documentGeneration;
                 final WebView source = view;
                 final int page = documentGeneration, auth = authenticationGeneration, intent = navigationIntentGeneration;
                 view.evaluateJavascript(favoritesScript + ";JSON.stringify(window.MoaAccountFavorites?window.MoaAccountFavorites.begin():{state:'error'})", result -> {
                     if (destroyed || source != web || page != documentGeneration || auth != authenticationGeneration
-                            || intent != navigationIntentGeneration || !isFavoritesPage(getUrl())) return;
+                            || intent != navigationIntentGeneration || isShowingChallenge() || !recoveryUrl.isEmpty() || !isFavoritesPage(getUrl())) return;
+                    openFavoritesPending = false;
                     try {
                         Object decoded = new org.json.JSONTokener(result == null ? "null" : result).nextValue();
                         JSONObject response = new JSONObject(decoded instanceof String ? (String) decoded : "{}");
@@ -701,40 +770,70 @@ public final class BrowserController {
             if (view == web) listener.onPageState(view.getTitle(), url, loading);
         }
         @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-            if (isLive(view) && request.isForMainFrame() && view == web
-                    && matchesActiveDocument(view, request.getUrl().toString())) {
-                if (!presentationUrl(request.getUrl().toString()).equals(presentationUrl(view.getUrl())))
-                    recoveryUrl = request.getUrl().toString();
-                loading = false;
-                swipeRefresh.finishRefresh();
-                if (presentation != null && presentation.url.equals(presentationUrl(request.getUrl().toString())))
-                    failPresentation("페이지 연결을 완료하지 못했습니다. 인터넷 연결을 확인해 주세요.");
-                listener.onError("페이지를 열지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침해 주세요.");
-                listener.onPageState(view.getTitle(), request.getUrl().toString(), false);
+            if (request.isForMainFrame()) reportDocumentFailure(view, request.getUrl().toString(),
+                    "페이지를 열지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침해 주세요.");
+        }
+        @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+            String url = request.getUrl().toString();
+            if (!request.isForMainFrame() || !isLive(view) || !UrlPolicy.isDcHttps(url) || !matchesActiveDocument(view, url)) return;
+            if (isChallengePage(response)) {
+                if (view == web && (peerPageStale || !recoveryUrl.isEmpty())) return;
+                boolean newlyRecognized = challengeDocuments.add(view);
+                if (view == web) {
+                    if (presentation != null && presentation.targets(url)) presentation.probe();
+                    if (newlyRecognized && !loading) listener.onPageState(view.getTitle(), getUrl(), false);
+                }
+                return;
             }
+            if (view == web && (UrlPolicy.canTheme(url) || isFavoritesPage(url)))
+                reportDocumentFailure(view, url, "페이지를 열지 못했습니다 (HTTP " + response.getStatusCode() + ").");
+        }
+
+        // Cloudflare identifies full-page HTML challenges with this response header.
+        // An ordinary 403/503, iframe or background form request cannot reveal the document.
+        private boolean isChallengePage(WebResourceResponse response) {
+            Map<String, String> headers = response.getResponseHeaders();
+            if (headers == null || !"text/html".equalsIgnoreCase(response.getMimeType())) return false;
+            for (Map.Entry<String, String> header : headers.entrySet()) {
+                if ("cf-mitigated".equalsIgnoreCase(header.getKey()) && "challenge".equals(header.getValue())) return true;
+            }
+            return false;
+        }
+
+        private void reportDocumentFailure(WebView view, String url, String message) {
+            if (view != web || !isLive(view) || !matchesActiveDocument(view, url)) return;
+            if (challengeDocuments.remove(view)) {
+                if (presentation == null) beginPresentation(url, false);
+            }
+            requestedWritingBoard = null;
+            // The HTTP request omits the fragment used by a comment deep link.
+            recoveryUrl = pendingDocumentUrl == null ? getUrl() : pendingDocumentUrl;
+            loading = false;
+            swipeRefresh.finishRefresh();
+            if (presentation != null && presentation.targets(url)) failPresentation(message);
+            listener.onError(message);
+            listener.onPageState(view.getTitle(), recoveryUrl, false);
         }
         @Override public void onReceivedSslError(WebView view, SslErrorHandler sslHandler, SslError error) {
             sslHandler.cancel();
             if (!isLive(view) || error == null
                     || !matchesActiveDocument(view, error.getUrl())) return;
-            if (view == web) {
-                if (!presentationUrl(error.getUrl()).equals(presentationUrl(view.getUrl()))) recoveryUrl = error.getUrl();
-                loading = false; swipeRefresh.finishRefresh();
-                if (presentation != null && presentation.url.equals(presentationUrl(error.getUrl())))
-                    failPresentation("사이트의 보안 연결을 확인하지 못했습니다.");
-            }
-            listener.onError("사이트의 보안 연결을 확인할 수 없어 열기를 중단했습니다.");
-            if (view == web) listener.onPageState(view.getTitle(), error.getUrl(), false);
+            String message = "사이트의 보안 연결을 확인할 수 없어 열기를 중단했습니다.";
+            if (view == web) reportDocumentFailure(view, error.getUrl(), message);
+            else listener.onError(message);
         }
         @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
             if (!isLive(view)) return true;
             cancelPageRequests(view);
+            challengeDocuments.remove(view);
             if (view != web) {
                 Dialog dialog = popups.get(view);
                 if (dialog != null) dialog.dismiss();
                 return true;
             }
-            recoveryUrl = getUrl();
+            requestedWritingBoard = null;
+            recoveryUrl = pendingDocumentUrl == null ? getUrl() : pendingDocumentUrl;
+            mainDocumentCommitted = false;
             documentGeneration++;
             dismissDraftDialog();
             hideFullscreen();
@@ -772,45 +871,66 @@ public final class BrowserController {
             return showSiteDialog(view, owner, message, result, true);
         }
         @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
-            if (!isLive(view) || filePickerOutstanding) { callback.onReceiveValue(null); return true; }
+            if (view != owner || !isLive(owner) || fileCallback != null || filePickerOutstanding) {
+                callback.onReceiveValue(null); return true;
+            }
+            int mode = params.getMode();
+            if (mode != FileChooserParams.MODE_OPEN && mode != FileChooserParams.MODE_OPEN_MULTIPLE) return false;
             fileCallback = callback;
             fileOwner = view;
-            filePickerOutstanding = true;
-            fileMultiple = params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+            fileMultiple = mode == FileChooserParams.MODE_OPEN_MULTIPLE;
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             List<String> types = new ArrayList<>();
-            for (String type : params.getAcceptTypes() == null ? new String[0] : params.getAcceptTypes()) {
+            boolean hasAcceptFilter = false;
+            String[] acceptTypes = params.getAcceptTypes();
+            for (String type : acceptTypes == null ? new String[0] : acceptTypes) {
                 if (type == null) continue;
                 for (String item : type.split(",")) {
-                    item = item.trim();
+                    item = item.trim().toLowerCase(java.util.Locale.ROOT);
+                    if (item.isEmpty()) continue;
+                    hasAcceptFilter = true;
                     if (item.startsWith(".")) item = MimeTypeMap.getSingleton().getMimeTypeFromExtension(item.substring(1));
-                    if (item != null && item.contains("/")) types.add(item);
+                    if (item != null && item.contains("/") && !types.contains(item)) types.add(item);
                 }
             }
             intent.setType(types.size() == 1 ? types.get(0) : "*/*");
             if (types.size() > 1) intent.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
-            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, fileMultiple);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            boolean images = types.isEmpty() || types.stream().anyMatch(type -> type.startsWith("image/") || "*/*".equals(type));
-            if (!images) {
+            boolean allImages = !hasAcceptFilter || types.contains("*/*") || types.contains("image/*");
+            // The photo editor offers both JPEG and PNG. GIF is a separate optional output.
+            if (!allImages && !(types.contains("image/jpeg") && types.contains("image/png"))) {
+                filePickerOutstanding = true;
                 try { activity.startActivityForResult(intent, FILE_PICK); }
                 catch (RuntimeException exception) { finishFileSelection(null); listener.onError("파일 선택 앱을 찾지 못했습니다."); }
             } else {
-                boolean[] launched = {false};
+                boolean photoBatch = fileMultiple && types.size() == 1 && "image/*".equals(types.get(0));
+                boolean systemPhotoPicker = photoBatch && Build.VERSION.SDK_INT >= 33;
+                boolean allowGif = allImages || types.contains("image/gif");
+                String editAction = allowGif ? "사진 편집 · GIF 만들기" : "사진 편집";
+                String[] actions = systemPhotoPicker
+                        ? new String[]{"사진 여러 장 선택", editAction, "파일에서 선택"}
+                        : new String[]{photoBatch ? "원본 사진 여러 장 선택" : "원본 파일 선택", editAction};
                 fileActionDialog = new AlertDialog.Builder(activity).setTitle("사진 첨부")
-                    .setItems(new String[]{"원본 파일 선택", "사진 편집 · GIF 만들기"}, (dialog, which) -> {
-                        if (fileCallback == null || !isLive(fileOwner)) return;
-                        launched[0] = true;
+                    .setItems(actions, (dialog, which) -> {
+                        if (fileActionDialog != dialog || fileCallback != callback || filePickerOutstanding || !isLive(fileOwner)) return;
+                        filePickerOutstanding = true;
                         try {
-                            if (which == 0) activity.startActivityForResult(intent, FILE_PICK);
-                            else {
+                            if (which == 1) {
                                 mediaPickerOutstanding = true;
-                                activity.startActivityForResult(MediaToolsActivity.createIntent(activity,new ArrayList<>(),true), MEDIA_PICK);
+                                activity.startActivityForResult(MediaToolsActivity.createIntent(activity,new ArrayList<>(),allowGif)
+                                        .putExtra(MediaToolsActivity.EXTRA_SINGLE_PHOTO, !fileMultiple), MEDIA_PICK);
+                            } else {
+                                chooseOriginalPhotos(intent, photoBatch, which == 0);
                             }
                         } catch (RuntimeException unavailable) { finishFileSelection(null); listener.onError("첨부 도구를 열지 못했습니다."); }
                     }).create();
-                fileActionDialog.setOnDismissListener(ignored -> { fileActionDialog = null; if (!launched[0]) finishFileSelection(null); });
+                fileActionDialog.setOnDismissListener(dismissed -> {
+                    if (fileActionDialog != dismissed) return;
+                    fileActionDialog = null;
+                    if (!filePickerOutstanding) finishFileSelection(null);
+                });
                 fileActionDialog.show();
             }
             return true;
@@ -823,6 +943,7 @@ public final class BrowserController {
             Dialog dialog = new Dialog(activity);
             dialog.setContentView(child);
             dialog.setOnDismissListener(ignored -> {
+                challengeDocuments.remove(child);
                 cancelPageRequests(child); popups.remove(child); child.destroy();
                 settleAuthentication(child);
             });
@@ -885,8 +1006,8 @@ public final class BrowserController {
         return true;
     }
 
-    private void hideFullscreen() {
-        if (fullscreenView == null) return;
+    boolean hideFullscreen() {
+        if (fullscreenView == null) return false;
         View finished = fullscreenView;
         WebView owner = fullscreenOwner;
         WebChromeClient.CustomViewCallback callback = fullscreenCallback;
@@ -894,6 +1015,7 @@ public final class BrowserController {
         if (finished.getParent() instanceof ViewGroup) ((ViewGroup) finished.getParent()).removeView(finished);
         if (isLive(owner)) owner.setVisibility(View.VISIBLE);
         if (callback != null) callback.onCustomViewHidden();
+        return true;
     }
 
     private boolean isLive(WebView view) {
@@ -901,8 +1023,18 @@ public final class BrowserController {
     }
 
     private void finishFileSelection(Uri[] selected) {
+        filePickerOutstanding = false;
+        mediaPickerOutstanding = false;
+        deliverFileSelection(selected);
+    }
+
+    private void deliverFileSelection(Uri[] selected) {
         ValueCallback<Uri[]> callback = fileCallback;
-        fileCallback = null; fileOwner = null; filePickerOutstanding = false; mediaPickerOutstanding = false;
+        fileCallback = null;
+        fileOwner = null;
+        AlertDialog dialog = fileActionDialog;
+        fileActionDialog = null;
+        if (dialog != null) dialog.dismiss();
         if (callback != null) callback.onReceiveValue(selected);
     }
 
@@ -913,11 +1045,8 @@ public final class BrowserController {
         if (siteDialog != null) siteDialog.finish(false);
         if (fullscreenOwner == view) hideFullscreen();
         if (fileOwner == view) {
-            ValueCallback<Uri[]> callback = fileCallback;
-            fileCallback = null; fileOwner = null;
-            // The old OS picker still owns FILE_PICK until its result arrives.
-            if (callback != null) callback.onReceiveValue(null);
-            if (fileActionDialog != null) fileActionDialog.dismiss();
+            // An already launched system picker keeps its request code until the OS replies.
+            deliverFileSelection(null);
         }
     }
 
@@ -953,6 +1082,7 @@ public final class BrowserController {
     }
 
     public boolean onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (!ownsActivityResult(requestCode)) return false;
         if (requestCode == MEDIA_PICK) {
             List<Uri> result = resultCode == Activity.RESULT_OK ? MediaToolsActivity.outputUris(data) : Collections.emptyList();
             boolean valid = mediaPickerOutstanding && filePickerOutstanding && isLive(fileOwner) && !result.isEmpty()
@@ -968,7 +1098,7 @@ public final class BrowserController {
                 else if (data.getData() != null) selected.add(data.getData());
             }
             selected = new ArrayList<>(new LinkedHashSet<>(selected));
-            boolean valid = !destroyed && isLive(fileOwner) && selected.size() <= 50 && (fileMultiple || selected.size() <= 1);
+            boolean valid = !destroyed && isLive(fileOwner) && selected.size() <= MAX_PICKED_DOCUMENTS && (fileMultiple || selected.size() <= 1);
             for (Uri uri : selected) if (!isSafeDocument(uri, false)) valid = false;
             finishFileSelection(valid && !selected.isEmpty() ? selected.toArray(new Uri[0]) : null);
             return true;
@@ -1043,6 +1173,10 @@ public final class BrowserController {
     private void applyTheme() {
         if (destroyed) return;
         if (peerPageStale) { showPeerAccountCover(); return; }
+        if (isShowingChallenge()) {
+            if (original && presentation != null) revealOriginalPresentation();
+            return;
+        }
         if (UrlPolicy.canTheme(getUrl()) && !cleanupScript.isEmpty()) web.evaluateJavascript(cleanupScript, null);
         if (UrlPolicy.canTheme(getUrl()) && !communityScript.isEmpty()) web.evaluateJavascript(communitySource(getUrl()), null);
         if (UrlPolicy.canTheme(getUrl()) && !commentNotificationScript.isEmpty())
@@ -1059,7 +1193,7 @@ public final class BrowserController {
 
     private String foregroundAlertState() {
         boolean enabled = CommunityOptions.inAppAlertsEnabled(activity);
-        boolean active = foregroundAlertOwner && !loading && !browserPaused && !peerPageStale && !peerIdentityWaiting;
+        boolean active = foregroundAlertOwner && !loading && !browserPaused && !peerPageStale && !peerIdentityWaiting && !isShowingChallenge();
         return "window.__moaInAppAlertsEnabled=" + enabled + ";window.__moaForegroundActive=" + active + ";"
                 + "window.dispatchEvent(new CustomEvent('moa-in-app-alerts-state',{detail:{enabled:window.__moaInAppAlertsEnabled,active:window.__moaForegroundActive}}));";
     }
@@ -1079,7 +1213,7 @@ public final class BrowserController {
     }
 
     public boolean openNotificationInbox() {
-        if (destroyed || loading || browserPaused || !foregroundAlertOwner || peerPageStale || peerIdentityWaiting
+        if (destroyed || loading || browserPaused || !foregroundAlertOwner || peerPageStale || peerIdentityWaiting || isShowingChallenge()
                 || !UrlPolicy.canTheme(getUrl()) || notificationHistoryScript.isEmpty()) return false;
         web.evaluateJavascript(commentSource() + ";window.MoaNotificationInbox&&window.MoaNotificationInbox.open();", null);
         return true;
@@ -1098,7 +1232,10 @@ public final class BrowserController {
         if (destroyed || foregroundAlertOwner == owner) return;
         foregroundAlertOwner = owner;
         draftRestoreProbeGeneration++;
-        if (!owner) notificationInboxOpen = false;
+        if (!owner) {
+            notificationInboxOpen = false;
+            requestedWritingBoard = null;
+        }
         refreshDocumentScript();
         updateForegroundAlertState();
     }
@@ -1120,9 +1257,11 @@ public final class BrowserController {
 
     public void beginPeerAuthentication() {
         if (destroyed) return;
+        requestedWritingBoard = null;
         peerIdentityWaiting = true; peerPageStale = UrlPolicy.canTheme(getUrl());
         refreshDocumentScript(); updateForegroundAlertState();
         cancelPageRequests(web);
+        if (fileOwner != null) deliverFileSelection(null);
         authenticationGeneration++; favoritesGeneration++;
         if (favoritesWeb != null) { container.removeView(favoritesWeb); favoritesWeb.destroy(); favoritesWeb = null; }
         updateDraftOwner("");
@@ -1261,7 +1400,12 @@ public final class BrowserController {
         if (presentation == null) return;
         String url = presentation.url;
         boolean committed = presentation.committed;
-        beginPresentation(url, committed);
+        if (!original && !peerPageStale && presentation.failed && !recoveryUrl.isEmpty()) {
+            presentation.suspend();
+            presentation = new PresentationGate(url, committed);
+            presentation.failed = true;
+            showPresentationCover(true, presentationMessage.getText().toString());
+        } else beginPresentation(url, committed);
     }
 
     private void showPresentationCover(boolean failure, String message) {
@@ -1286,7 +1430,7 @@ public final class BrowserController {
                 if (gate == null || !gate.isCurrent()) return;
                 if (peerIdentityWaiting) { listener.onError("로그인 화면을 먼저 완료하거나 닫아 주세요."); return; }
                 if (peerPageStale) guardNavigation(this::reload);
-                else if (gate.committed) beginPresentation(gate.url, true);
+                else if (gate.committed && recoveryUrl.isEmpty()) beginPresentation(gate.url, true);
                 else guardNavigation(this::reload);
             });
             presentationCover.addView(presentationRetry, new LinearLayout.LayoutParams(-1, -2));
@@ -1306,7 +1450,7 @@ public final class BrowserController {
         presentationOriginal.setBackgroundTintList(ColorStateList.valueOf(palette.surface));
         presentationOriginal.setText(peerPageStale ? "작성 내용 복사" : "원본 보기");
         presentationOriginal.setOnClickListener(ignored -> { if(peerPageStale) copyPendingText(); else setOriginalMode(true); });
-        presentationRetry.setText(!peerPageStale && presentation != null && presentation.committed ? "화면 다시 준비" : "페이지 다시 열기");
+        presentationRetry.setText(!peerPageStale && presentation != null && presentation.committed && recoveryUrl.isEmpty() ? "화면 다시 준비" : "페이지 다시 열기");
         presentationRetry.setVisibility(failure ? View.VISIBLE : View.GONE);
         presentationOriginal.setVisibility(failure ? View.VISIBLE : View.GONE);
         if (presentationCover.getParent() == null) container.addView(presentationCover, new FrameLayout.LayoutParams(-1, -1));
@@ -1320,7 +1464,7 @@ public final class BrowserController {
         presentation = null;
         if (presentationCover != null) container.removeView(presentationCover);
         if (web != null) web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-        if (wasCovered && !destroyed) recordRecentArticle();
+        if (wasCovered && !destroyed && !isShowingChallenge()) recordRecentArticle();
     }
 
     private void failPresentation(String message) {
@@ -1368,28 +1512,33 @@ public final class BrowserController {
         final Runnable timeout = () -> {
             if (isCurrent() && !browserPaused) failPresentation("테마 화면 준비가 지연되고 있습니다.");
         };
-        PresentationGate(String url, boolean committed) { this.url = presentationUrl(url); this.committed = committed; }
+        PresentationGate(String url, boolean committed) { this.url = url; this.committed = committed; }
         boolean isCurrent() {
             return presentation == this && !destroyed && source == web && page == documentGeneration
                     && account == accountGeneration && themeId.equals(theme.id) && night == dark && scale == fontScale;
         }
         boolean matchesDocument(String value) {
-            return isCurrent() && url.equals(presentationUrl(value)) && url.equals(presentationUrl(getUrl()));
+            return isCurrent() && targets(value) && targets(getUrl());
         }
+        boolean targets(String value) { return presentationUrl(url).equals(presentationUrl(value)); }
         void suspend() {
             handler.removeCallbacks(poll); handler.removeCallbacks(timeout);
             work = ++presentationWork;
             inFlight = false; visualPending = false;
         }
         void resume() {
-            if (!isCurrent() || browserPaused || failed) return;
+            if (!isCurrent() || browserPaused || (failed && !isShowingChallenge())) return;
             handler.removeCallbacks(timeout);
             handler.postDelayed(timeout, 12000);
             probe();
         }
         void probe() {
-            if (!isCurrent() || original || browserPaused || failed || !committed || inFlight || visualPending) return;
-            if (!matchesDocument(getUrl())) return;
+            if (!isCurrent() || original || browserPaused || !committed || !matchesDocument(getUrl())) return;
+            if (isShowingChallenge()) {
+                if (!peerPageStale && recoveryUrl.isEmpty()) clearPresentation();
+                return;
+            }
+            if (failed || inFlight || visualPending) return;
             inFlight = true;
             long request = work = ++presentationWork;
             String sourceScript = applied ? "" : cleanupScript + "\n" + skinSource() + "\n" + communitySource(getUrl()) + "\n";
@@ -1427,6 +1576,24 @@ public final class BrowserController {
         }
     }
 
+
+    private void chooseOriginalPhotos(Intent documents, boolean photoBatch, boolean preferGallery) {
+        if (photoBatch && preferGallery && Build.VERSION.SDK_INT >= 33) {
+            int limit = Math.min(MAX_PICKED_DOCUMENTS, MediaStore.getPickImagesMaxLimit());
+            if (limit > 1) {
+                Intent picker = new Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+                        .putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, limit);
+                try {
+                    activity.startActivityForResult(picker, FILE_PICK);
+                    return;
+                } catch (ActivityNotFoundException unavailable) {
+                    // Use the document picker below when no gallery handles this request.
+                }
+            }
+        }
+        activity.startActivityForResult(documents, FILE_PICK);
+        if (photoBatch) Toast.makeText(activity, "첫 사진을 길게 눌러 여러 장을 선택할 수 있어요.", Toast.LENGTH_SHORT).show();
+    }
 
     private void openExternal(String value) {
         try {
@@ -1803,7 +1970,7 @@ public final class BrowserController {
     public void guardNavigation(Runnable action, Runnable stay) {
         if (destroyed || action == null || activity.isFinishing() || activity.isDestroyed()) return;
         if (navigationCheck != null) return;
-        if (!UrlPolicy.canTheme(getUrl())) { action.run(); return; }
+        if (!UrlPolicy.canTheme(getUrl()) || (mainDocumentCommitted && isShowingChallenge())) { action.run(); return; }
         NavigationCheck check = new NavigationCheck(action, stay);
         navigationCheck = check;
         handler.postDelayed(check.timeout, 1500);
@@ -1881,7 +2048,7 @@ public final class BrowserController {
     /** Text drafts are scoped to the verified account and document, never passwords/tokens. */
     public void snapshotDraft(Runnable after) {
         if (destroyed) return;
-        if (peerPageStale) { if(after!=null)after.run(); return; }
+        if (peerPageStale || isShowingChallenge()) { if(after!=null)after.run(); return; }
         if (!UrlPolicy.canTheme(getUrl()) || draftOwner.isEmpty()) { if (after != null) after.run(); return; }
         PageContext context = new PageContext();
         final int intent = navigationIntentGeneration, foreground = foregroundGeneration;
@@ -1922,7 +2089,7 @@ public final class BrowserController {
         });
     }
     private void offerDraftRestore(String url) {
-        if (destroyed || browserPaused || peerPageStale || peerIdentityWaiting || draftOwner.isEmpty() || !UrlPolicy.canTheme(url) || lastDraftPromptGeneration == documentGeneration
+        if (destroyed || browserPaused || peerPageStale || peerIdentityWaiting || isShowingChallenge() || draftOwner.isEmpty() || !UrlPolicy.canTheme(url) || lastDraftPromptGeneration == documentGeneration
                 || !documentKey(url).equals(documentKey(getUrl()))) return;
         PageContext context = new PageContext();
         String stored = drafts.getString(draftKey(url, context.owner), null);
@@ -1954,7 +2121,7 @@ public final class BrowserController {
         web.saveState(state); snapshotDraft(null);
         state.putString("browser.presentationUrl", getUrl());
         state.putString("browser.profile", profileName);
-        state.putBoolean("browser.filePickerOutstanding", filePickerOutstanding);
+        state.putBoolean("browser.filePickerOutstanding", filePickerOutstanding || fileCallback != null);
         state.putBoolean("browser.mediaPickerOutstanding", mediaPickerOutstanding);
         state.putBoolean("browser.savePickerOutstanding", savePickerOutstanding);
         state.putBoolean("browser.imagePermissionAwaitingSystem", imagePermissionAwaitingSystem);
@@ -1977,6 +2144,7 @@ public final class BrowserController {
     }
     public void onPause() {
         if (!destroyed) {
+            requestedWritingBoard = null;
             if (permissionImageSelection == null && grantedImageSelection == null) cancelImageSelection();
             foregroundGeneration++;
             browserPaused = true;
@@ -1998,6 +2166,7 @@ public final class BrowserController {
             updateForegroundAlertState();
             resumeImagePermission();
             web.onResume();
+            if (!loading) offerDraftRestore(getUrl());
             if (presentation != null) presentation.resume();
             for (WebView popup : new ArrayList<>(popups.keySet())) popup.onResume();
         }

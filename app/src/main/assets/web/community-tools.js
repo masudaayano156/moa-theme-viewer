@@ -48,7 +48,7 @@
     // image load in some WebViews, even when the clone is never attached.
     var walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), part, value = '';
     while ((part = walker.nextNode())) {
-      if (!part.parentElement || part.parentElement.closest('[' + owned + '],.sp-nick,.blind,.blockInfo,.blockCommentId,.blockCommentIp,script,style')) continue;
+      if (!part.parentElement || part.parentElement.closest('[' + owned + '],.sp-nick,.sp_hitnickcon,.blind,.blockInfo,.blockCommentId,.blockCommentIp,script,style')) continue;
       value += part.nodeValue || '';
     }
     return value.trim();
@@ -77,7 +77,17 @@
     }
     var source = Array.from(row.children).find(function (child) { return child.matches('.gall-detail-lnktb'); });
     if (!source || row.matches('.adv-inner') || source.querySelector('.ntc-line-ad')) return null;
-    var title = source.querySelector('a.lt .subjectin'), author = source.querySelector('.list-nick');
+    var title = source.querySelector('a.lt .subjectin');
+    var author = Array.from(source.querySelectorAll('.list-nick,.gall-writer')).find(function (candidate) {
+      return !candidate.closest('.subjectin,.blockInfo,[hidden],[aria-hidden="true"]');
+    });
+    // The article's next-post list renders the writer cell without list-nick.
+    // Verify the adjacent date/count cells before treating a cell as a writer.
+    if (!author && row.parentElement.id === 'view_next') {
+      var metadata = source.querySelector('.ginfo'), cells = metadata && metadata.children;
+      if (cells && cells.length >= 4 && /^(?:(?:\d{2,4}[./-])?\d{1,2}[./-]\d{1,2}|\d{1,2}:\d{2})(?:\s|$)/.test(plain(cells[2])) &&
+          Array.prototype.slice.call(cells, 3).some(function (cell) { return /^(?:조회|추천)\s/.test(plain(cell)); })) author = cells[1];
+    }
     if (!title || !author) return null;
     return {identity: identity(row, author), text: plain(title),
       targets: [author].concat(Array.from(row.querySelectorAll('.moa-entry .moa-entry-name')))};
@@ -114,7 +124,7 @@
       // The list renderer reads direct .ginfo children as date/view metadata.
       // Keep the original nickname and metadata container entirely unchanged;
       // generated theme names can carry their label directly beside the name.
-      var anchor = target.matches('.list-nick') && target.parentElement && target.parentElement.matches('.ginfo') ? target.parentElement : target;
+      var anchor = target.closest('.gall-detail-lnktb .ginfo') || target;
       anchor.insertAdjacentElement('afterend', label); notes.set(target, label);
     }
     if (label.textContent !== value) label.textContent = value;
@@ -196,13 +206,14 @@
 
   function identityForTarget(target) {
     if (!enabled || !supported() || !target || target.nodeType !== 1 || target.closest(editorSelector)) return null;
-    var nick = target.closest('.nick,.list-nick,.moa-entry-name');
-    if (!nick) notes.forEach(function (label, candidate) { if (label === target || label.contains(target)) nick = candidate; });
-    if (!nick) return null;
-    var row = nick.closest(rowSelector), data;
+    var row = target.closest(rowSelector), nick, data;
+    notes.forEach(function (label, candidate) { if (label.contains(target)) nick = candidate; });
     if (row) {
-      data = entry(row); if (!data || data.targets.indexOf(nick) < 0) return null;
+      data = entry(row);
+      if (!data || !data.targets.some(function (candidate) { return candidate === nick || candidate.contains(target); })) return null;
     } else {
+      nick = nick || target.closest('.nick');
+      if (!nick) return null;
       var header = nick.closest('.gallview-tit-box');
       if (!header || header.querySelector('.ginfo2 .nick,.btm .nick') !== nick) return null;
       data = {identity: identity(header, nick)};
@@ -268,7 +279,13 @@
         state.nodes.push(paragraph);
       };
       appendText(prefix, true); appendText(suffix, false); editor.focus();
-      if (saved) { try { selection.setBaseAndExtent(saved[0], saved[1], saved[2], saved[3]); } catch (_) { } }
+      if (saved) {
+        // An endpoint on the editor itself counts child nodes. Keep it next
+        // to the original content when the prefix adds a new first child.
+        if (prefix && saved[0] === editor) saved[1]++;
+        if (prefix && saved[2] === editor) saved[3]++;
+        try { selection.setBaseAndExtent(saved[0], saved[1], saved[2], saved[3]); } catch (_) { }
+      }
     } else {
       var start = editor.selectionStart, end = editor.selectionEnd, direction = editor.selectionDirection;
       editor.value = before + current + after; editor.focus(); editor.setSelectionRange(start + before.length, end + before.length, direction);
@@ -306,17 +323,19 @@
     if (!observer) observer = new MutationObserver(function (records) {
       var relevant = records.some(function (record) {
         var target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
-        if (!target || target.closest('[' + owned + ']')) return false;
+        if (!target) return record.type === 'childList';
+        if (target.closest('[' + owned + ']')) return false;
         return record.type === 'childList' || target.closest('.gall-detail-lst,.all-comment-lst,.gallview-tit-box,.thum-txtin,#writeForm,#comment_write');
       });
       if (relevant) schedule();
     });
-    observer.observe(document.documentElement, {subtree: true, childList: true, characterData: true, attributes: true,
+    observer.observe(document, {subtree: true, childList: true, characterData: true, attributes: true,
       attributeFilter: ['data-info', 'data-name', 'data-uid', 'data-ip', 'data-nick', 'src', 'srcset', 'data-src', 'class', 'id']});
   }
   function scan() {
     timer = null; if (!active) return;
     if (!supported()) { disable(); return; }
+    if (!document.documentElement) { observe(); return; }
     if (observer) observer.disconnect();
     try { installStyle(); scanRows(); scanImages(); scanTools(); }
     finally { if (active) observe(); }

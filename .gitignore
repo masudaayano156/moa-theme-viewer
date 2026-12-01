@@ -185,3 +185,17 @@
 !/verification/reports/v0.9.2-ci.json
 !/verification/reports/v0.9.2-codeql.json
 !/verification/reports/v0.9.2-ai-review.json
+!/app/src/main/assets/web/open-composer.js
+!/app/src/main/assets/web/reading-links.js
+!/app/src/main/assets/web/verification-submit.js
+!/verification/releases/v0.9.3.json
+!/verification/reports/v0.9.3-apk.json
+!/verification/reports/v0.9.3-rebuild.json
+!/verification/reports/v0.9.3-review.json
+!/verification/reports/v0.9.3-secret-exclusion.json
+!/verification/reports/v0.9.3-virustotal.json
+!/verification/reports/v0.9.3-dependencies.cdx.json
+!/verification/reports/v0.9.3-dependencies-osv.json
+!/verification/reports/v0.9.3-ci.json
+!/verification/reports/v0.9.3-codeql.json
+!/verification/reports/v0.9.3-ai-review.json

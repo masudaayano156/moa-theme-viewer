@@ -15,6 +15,7 @@ import android.os.Bundle;
 import android.text.InputType;
 import android.text.InputFilter;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -34,6 +35,7 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 
@@ -58,6 +60,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
     private FrameLayout content;
     private View browserView;
     private ScrollView homeView;
+    private int homeScrollBeforeRefresh = -1;
     private ProgressBar progress;
     private LinearLayout errorBanner;
     private TextView errorText;
@@ -66,10 +69,9 @@ public final class MainActivity extends Activity implements BrowserController.Li
     private FrameLayout notificationButton;
     private boolean browserVisible;
     private boolean loading;
-    private String latestError;
+    private String primaryError, detailError;
     private String pageTitle = "";
     private String pageUrl = "";
-    private String pendingComposerTarget = "";
     private final ArrayList<Favorite> favorites = new ArrayList<>();
     private final ArrayList<Favorite> accountFavorites = new ArrayList<>();
     private String accountState = "loading";
@@ -90,7 +92,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
         // A launcher may restart the process while its alias is changing. The
         // durable preferences are authoritative if that change was interrupted.
         if (!LauncherIdentity.setTheme(this, theme, matchLauncher)) {
-            latestError = LauncherIdentity.getLastError();
+            primaryError = LauncherIdentity.getLastError();
         }
         colors = selectedPalette();
         loadFavorites();
@@ -180,14 +182,15 @@ public final class MainActivity extends Activity implements BrowserController.Li
         errorBanner.setGravity(Gravity.CENTER_VERTICAL);
         errorBanner.setPadding(dp(18), dp(10), dp(8), dp(10));
         errorBanner.setBackgroundColor(dark ? Color.rgb(65, 47, 27) : Color.rgb(255, 245, 224));
-        errorText = text(latestError == null ? "" : latestError, 12, colors.text, false);
+        errorText = text("", 12, colors.text, false);
         errorBanner.addView(errorText, new LinearLayout.LayoutParams(0, -2, 1));
         TextView dismiss = plainAction("×", "안내 닫기", v -> {
-            latestError = null;
-            errorBanner.setVisibility(View.GONE);
+            if (detailOpen) detailError = null; else primaryError = null;
+            renderPaneError();
+            updateComposeActionVisibility();
         });
         errorBanner.addView(dismiss, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        errorBanner.setVisibility(latestError != null && browserVisible ? View.VISIBLE : View.GONE);
+        renderPaneError();
         root.addView(errorBanner, 2, new LinearLayout.LayoutParams(-1, -2));
         ViewGroup currentParent = (ViewGroup) content.getParent();
         if (currentParent != root) {
@@ -207,6 +210,15 @@ public final class MainActivity extends Activity implements BrowserController.Li
     }
 
     private BrowserController currentBrowser() { return detailOpen && detailBrowser != null ? detailBrowser : browser; }
+
+    private String currentError() { return detailOpen ? detailError : primaryError; }
+
+    private void renderPaneError() {
+        if (errorBanner == null) return;
+        String message = currentError();
+        errorText.setText(message);
+        errorBanner.setVisibility(browserVisible && message != null ? View.VISIBLE : View.GONE);
+    }
 
     private void applyBrowserThemes() {
         if (browser != null) { browser.setTheme(theme, dark); browser.setFontScale(fontScale); }
@@ -292,17 +304,23 @@ public final class MainActivity extends Activity implements BrowserController.Li
     private void discardDetailBrowser() {
         BrowserController closing = detailBrowser;
         if (closing != null && closing.hasPendingAuthentication()) forwardAuthentication(closing, false);
-        detailBrowser = null; detailOpen = false; detailResumed = false; detailLoading = false;
+        detailBrowser = null; detailOpen = false; detailResumed = false; detailLoading = false; detailError = null;
         if (closing != null) { browserPanes.removeView(closing.getView()); closing.destroy(); }
         applyPaneLayout();
         if (browser != null) onPanePageState(browser, browser.getTitle(), browser.getUrl(), primaryLoading);
     }
 
     @Override public boolean onOpenArticle(String url) {
-        String target = CommunityStore.canonicalArticleUrl(url);
-        if (!browserVisible || !wideSplitEnabled() || target == null || !isFloatingComposeList(browser.getUrl())) return false;
+        String article = CommunityStore.canonicalArticleUrl(url);
+        if (!browserVisible || !wideSplitEnabled() || article == null || !isFloatingComposeList(browser.getUrl())) return false;
+        Uri source = Uri.parse(url);
+        List<String> comments = source.getQueryParameters("comment");
+        String commentUrl = comments.size() == 1 && comments.get(0).matches("[1-9][0-9]{0,18}")
+                ? article + "?comment=" + comments.get(0) : article;
+        String target = "comment_box".equals(source.getFragment()) ? commentUrl + "#comment_box" : commentUrl;
         Runnable open = () -> {
-            createDetailBrowser(); detailOpen = true; latestError = null;
+            createDetailBrowser(); detailOpen = true; detailError = null;
+            renderPaneError();
             applyPaneLayout(); detailBrowser.setOriginalMode(false); detailBrowser.open(target);
         };
         if (detailOpen && detailBrowser != null) {
@@ -416,6 +434,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
     private void updateNotificationBadge() {
         if (notificationButton == null) return;
         BrowserController selected = currentBrowser();
+        notificationButton.setEnabled(!browserVisible || selected == null || !selected.isShowingChallenge());
         int count = selected == null ? 0 : selected.notificationUnreadCount();
         boolean unread = count > 0;
         notificationButton.setSelected(unread);
@@ -541,7 +560,8 @@ public final class MainActivity extends Activity implements BrowserController.Li
 
     private void updateComposeActionVisibility() {
         if (composeFloatingAction == null) return;
-        boolean show = !browserVisible || (!loading && latestError == null && pendingComposerTarget.isEmpty()
+        boolean show = !browserVisible || (!loading && currentError() == null && !currentBrowser().isShowingChallenge()
+                && !currentBrowser().isWaitingToCompose()
                 && isFloatingComposeList(pageUrl));
         composeFloatingAction.setVisibility(show ? View.VISIBLE : View.GONE);
     }
@@ -606,10 +626,26 @@ public final class MainActivity extends Activity implements BrowserController.Li
         return item;
     }
     private void rebuildHome() {
-        if (homeView != null) content.removeView(homeView);
-        homeView = new ScrollView(this);
-        homeView.setFillViewport(true);
-        homeView.setClipToPadding(false);
+        if (homeView == null) {
+            homeView = new ScrollView(this) {
+                @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) homeScrollBeforeRefresh = -1;
+                    return super.dispatchTouchEvent(event);
+                }
+                @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                    super.onLayout(changed, left, top, right, bottom);
+                    if (homeScrollBeforeRefresh >= 0 && "ready".equals(accountState)) {
+                        scrollTo(0, homeScrollBeforeRefresh);
+                        homeScrollBeforeRefresh = -1;
+                    }
+                }
+            };
+            homeView.setFillViewport(true);
+            homeView.setClipToPadding(false);
+            content.addView(homeView, new FrameLayout.LayoutParams(-1, -1));
+        } else {
+            homeView.removeAllViews();
+        }
         homeView.setBackgroundColor(theme == ThemeSpec.CAFE ? colors.surface : colors.background);
         FrameLayout homeFrame = new FrameLayout(this) {
             @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -709,7 +745,6 @@ public final class MainActivity extends Activity implements BrowserController.Li
         settings.setGravity(Gravity.CENTER_VERTICAL);
         settings.setOnClickListener(v -> showSettings());
         home.addView(settings, new LinearLayout.LayoutParams(-1, -2));
-        content.addView(homeView, new FrameLayout.LayoutParams(-1, -1));
         homeView.setVisibility(browserVisible ? View.GONE : View.VISIBLE);
         applyPaneLayout();
         rebuildComposeAction();
@@ -969,7 +1004,6 @@ public final class MainActivity extends Activity implements BrowserController.Li
 
     private void showHome() {
         boolean returnedFromPage = browserVisible;
-        pendingComposerTarget = "";
         setBrowserVisible(false);
         rebuildHome();
         if (returnedFromPage) browser.refreshAccountFavorites();
@@ -989,7 +1023,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
         loading = active == detailBrowser ? detailLoading : primaryLoading;
         if (homeView != null) homeView.setVisibility(visible ? View.GONE : View.VISIBLE);
         if (progress != null) progress.setVisibility(loading && visible ? View.VISIBLE : View.INVISIBLE);
-        if (errorBanner != null) errorBanner.setVisibility(latestError != null && visible ? View.VISIBLE : View.GONE);
+        renderPaneError();
         if (bottomNavigation != null && bottomNavigation.getParent() == root) {
             root.removeView(bottomNavigation);
             root.addView(buildNavigation());
@@ -1001,8 +1035,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
     private void navigate(String url) {
         Runnable open = () -> {
             discardDetailBrowser();
-            latestError = null;
-            pendingComposerTarget = "";
+            primaryError = null;
             if (errorBanner != null) errorBanner.setVisibility(View.GONE);
             browser.setOriginalMode(false);
             setBrowserVisible(true);
@@ -1018,16 +1051,14 @@ public final class MainActivity extends Activity implements BrowserController.Li
 
     private void compose() {
         if (!browserVisible || !hasOpenPage()) {
-            ArrayList<Favorite> targets = new ArrayList<>(accountFavorites);
-            targets.addAll(favorites);
-            // Saved pages also include searches and sign-in pages. They are
-            // useful bookmarks, but cannot resolve a community write action.
-            targets.removeIf(favorite -> {
-                String host = Uri.parse(favorite.url).getHost();
-                return UrlPolicy.galleryId(favorite.url).isEmpty()
-                        || !("m.dcinside.com".equalsIgnoreCase(host)
-                        || "gall.dcinside.com".equalsIgnoreCase(host));
-            });
+            LinkedHashMap<String, Favorite> boards = new LinkedHashMap<>();
+            for (List<Favorite> group : java.util.Arrays.asList(accountFavorites, favorites)) {
+                for (Favorite favorite : group) {
+                    String board = writingBoardUrl(favorite.url);
+                    if (board != null) boards.putIfAbsent(board, new Favorite(favorite.name, board));
+                }
+            }
+            ArrayList<Favorite> targets = new ArrayList<>(boards.values());
             if (targets.isEmpty()) { toast("먼저 글을 쓸 " + theme.groupNoun + "을 열어주세요"); showExplore(); return; }
             String[] names = new String[targets.size()];
             for (int i = 0; i < targets.size(); i++) names[i] = theme.labelFor(targets.get(i).name);
@@ -1035,15 +1066,41 @@ public final class MainActivity extends Activity implements BrowserController.Li
                     .setItems(names, (dialog, position) -> {
                         String targetUrl = targets.get(position).url;
                         guardComposerNavigation(() -> {
-                            pendingComposerTarget = UrlPolicy.galleryId(targetUrl);
                             currentBrowser().setOriginalMode(false);
                             setBrowserVisible(true);
                             hideComposeForNavigation();
-                            currentBrowser().open(targetUrl);
+                            currentBrowser().openBoardForWriting(targetUrl);
                         });
                     }).setNegativeButton("닫기", null).show();
         } else { hideComposeForNavigation(); currentBrowser().openComposer(); }
     }
+
+    // A bookmark can point at an existing post's editor. New posts always
+    // start at the gallery list and use the site's own write button.
+    private static String writingBoardUrl(String value) {
+        if (!UrlPolicy.isDcHttps(value)) return null;
+        Uri uri = Uri.parse(value);
+        String path = uri.getEncodedPath();
+        if ("gall.dcinside.com".equalsIgnoreCase(uri.getHost())) {
+            String id = UrlPolicy.galleryId(value);
+            if (id.isEmpty()) return null;
+            String type = path.startsWith("/mini/") ? "mini" : path.startsWith("/person/") ? "person" : "board";
+            return "https://m.dcinside.com/" + type + "/" + id;
+        }
+        if (!"m.dcinside.com".equalsIgnoreCase(uri.getHost()) || path == null) return null;
+        java.util.regex.Matcher writer = WRITER_PATH.matcher(path);
+        if (writer.matches()) {
+            String type = writer.group(1) == null ? "board" : writer.group(1);
+            return "https://m.dcinside.com/" + type + "/" + writer.group(2);
+        }
+        java.util.regex.Matcher reading = BOARD_PATH.matcher(path);
+        return reading.matches() ? "https://m.dcinside.com" + reading.group(1) : null;
+    }
+
+    private static final java.util.regex.Pattern BOARD_PATH = java.util.regex.Pattern.compile(
+            "(/(?:board|mini|person)/[A-Za-z0-9_]{1,80})(?:/[1-9][0-9]{0,18})?/?");
+    private static final java.util.regex.Pattern WRITER_PATH = java.util.regex.Pattern.compile(
+            "/(?:(mini|person)/)?(?:write|modify)/([A-Za-z0-9_]{1,80})(?:/(?:modify/)?[1-9][0-9]{0,18})?/?");
 
     private void showExplore() {
         showExplore("");
@@ -1697,13 +1754,14 @@ public final class MainActivity extends Activity implements BrowserController.Li
     }
 
     private void loadFavorites() {
-        String saved = preferences.getString("favorites", null);
-        if (saved == null) return;
         try {
+            String saved = preferences.getString("favorites", null);
+            if (saved == null) return;
             JSONArray array = new JSONArray(saved);
             for (int i = 0; i < array.length(); i++) {
-                JSONObject object = array.getJSONObject(i);
-                String name = object.optString("name");
+                JSONObject object = array.optJSONObject(i);
+                if (object == null || !(object.opt("name") instanceof String) || !(object.opt("url") instanceof String)) continue;
+                String name = object.optString("name").trim();
                 String url = object.optString("url");
                 if (!name.isEmpty() && UrlPolicy.isDcHttps(url)) favorites.add(new Favorite(name, url));
             }
@@ -1730,23 +1788,21 @@ public final class MainActivity extends Activity implements BrowserController.Li
     private void onPanePageState(BrowserController source, String title, String url, boolean isLoading) {
         runOnUiThread(() -> {
             if (isDestroyed() || source == null || (source != browser && source != detailBrowser)) return;
-            if (source == browser) primaryLoading = isLoading; else detailLoading = isLoading;
+            if (source == browser) {
+                primaryLoading = isLoading;
+                if (isLoading) primaryError = null;
+            } else {
+                detailLoading = isLoading;
+                if (isLoading) detailError = null;
+            }
             if (source != currentBrowser()) return;
             pageTitle = title == null ? "" : title;
             pageUrl = url == null ? "" : url;
             loading = isLoading;
-            if (isLoading) {
-                latestError = null;
-                if (errorBanner != null) errorBanner.setVisibility(View.GONE);
-            }
+            renderPaneError();
             if (progress != null) progress.setVisibility(isLoading && browserVisible ? View.VISIBLE : View.INVISIBLE);
             updateComposeActionVisibility();
             updateHeader();
-            if (!isLoading && !pendingComposerTarget.isEmpty()
-                    && pendingComposerTarget.equals(UrlPolicy.galleryId(pageUrl))) {
-                pendingComposerTarget = "";
-                source.openComposer();
-            }
         });
     }
 
@@ -1756,13 +1812,12 @@ public final class MainActivity extends Activity implements BrowserController.Li
 
     private void onPaneError(BrowserController source, String message) {
         runOnUiThread(() -> {
-            if (source != null && source != currentBrowser()) return;
-            latestError = message;
-            pendingComposerTarget = "";
+            if (isDestroyed() || (source != browser && source != detailBrowser)) return;
+            if (source == browser) primaryError = message; else detailError = message;
+            if (source != currentBrowser()) return;
             loading = false;
             if (progress != null) progress.setVisibility(View.INVISIBLE);
-            if (errorText != null) errorText.setText(message);
-            if (errorBanner != null) errorBanner.setVisibility(browserVisible ? View.VISIBLE : View.GONE);
+            renderPaneError();
             updateComposeActionVisibility();
             if (!browserVisible) toast(message);
         });
@@ -1770,6 +1825,11 @@ public final class MainActivity extends Activity implements BrowserController.Li
 
     @Override public void onAccountFavorites(String state, List<BrowserController.FavoriteEntry> items) {
         runOnUiThread(() -> {
+            // Loading temporarily replaces the account list with a much shorter
+            // status card. Let the user keep scrolling if they interact meanwhile.
+            if ("loading".equals(state) && !"loading".equals(accountState) && homeView != null) {
+                homeScrollBeforeRefresh = homeView.getScrollY();
+            }
             accountState = state == null ? "error" : state;
             accountFavorites.clear();
             if ("ready".equals(accountState) && items != null) {
@@ -1781,6 +1841,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
                 }
                 if (accountFavorites.isEmpty()) accountState = "emptyOrUnavailable";
             }
+            if (!"loading".equals(accountState) && !"ready".equals(accountState)) homeScrollBeforeRefresh = -1;
             if (content != null && browserView != null) rebuildHome();
             if (mailDrawer != null && mailDrawer.isShowing()) {
                 mailDrawer.dismiss();
@@ -1798,7 +1859,6 @@ public final class MainActivity extends Activity implements BrowserController.Li
     }
     private void openLogin() {
         guardAllPanesAndSnapshot(() -> {
-            pendingComposerTarget = "";
             setBrowserVisible(true);
             hideComposeForNavigation();
             currentBrowser().open(LOGIN_URL);
@@ -1807,7 +1867,6 @@ public final class MainActivity extends Activity implements BrowserController.Li
 
     private void openAccountFavorites() {
         guardComposerNavigation(() -> {
-            pendingComposerTarget = "";
             setBrowserVisible(true);
             hideComposeForNavigation();
             currentBrowser().openAccountFavorites();
@@ -1829,8 +1888,10 @@ public final class MainActivity extends Activity implements BrowserController.Li
     }
 
     private void navigateBack() {
-        if (browserVisible && currentBrowser().closeNotificationInbox()) return;
         if (browserVisible) {
+            BrowserController active = currentBrowser();
+            if (active.hideFullscreen() || (active != browser && browser.hideFullscreen())) return;
+            if (active.closeNotificationInbox()) return;
             if (detailOpen && detailBrowser != null) {
                 BrowserController detail = detailBrowser;
                 detail.guardNavigation(() -> detail.snapshotDraft(this::discardDetailBrowser), () -> setBrowserVisible(true));

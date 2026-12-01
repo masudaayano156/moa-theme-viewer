@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   if (window.top !== window) return;
-  if (window.MoaSkin && window.MoaSkin.version === '3.0.8') return;
+  if (window.MoaSkin && window.MoaSkin.version === '3.0.9') return;
   if (window.MoaSkin && typeof window.MoaSkin.disable === 'function') window.MoaSkin.disable();
 
   var themes = {
@@ -33,6 +33,7 @@
   var ownedNodes = new Set();
   var rows = new Map();
   var pageHeader = null;
+  var composeTarget = null;
   var listHeading = null;
   var sheetHeader = null;
   var sheetFormula = null;
@@ -220,14 +221,18 @@
     path.setAttribute('d', paths[kind] || paths.comment); svg.appendChild(path); return svg;
   }
 
+  function actionHref(target) {
+    var href = target.getAttribute('href');
+    return href && !/^javascript:/i.test(href) ? target.href : '#';
+  }
+
   function action(className, kind, label, target) {
     var link = node(target ? 'a' : 'span', className);
     if (target) {
-      var href = target.getAttribute('href');
-      link.href = href && !/^javascript:/i.test(href) ? target.href : '#';
+      link.href = actionHref(target);
       link.addEventListener('click', function (event) {
         if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-        event.preventDefault(); target.click();
+        event.preventDefault(); if (target.isConnected && !target.matches(':disabled,[aria-disabled="true"]')) target.click();
       });
     }
     link.setAttribute('aria-label', label);
@@ -239,8 +244,7 @@
 
   function sourceLink(className, target, value) {
     var link = node('a', className, value);
-    var href = target.getAttribute('href');
-    link.href = href && !/^javascript:/i.test(href) ? target.href : '#';
+    link.href = actionHref(target);
     link.addEventListener('click', function (event) {
       if (event.ctrlKey || event.metaKey || event.shiftKey) return;
       event.preventDefault(); if (target.isConnected) target.click();
@@ -553,10 +557,7 @@
     if (!pageHeader || !pageHeader.isConnected) {
       pageHeader = own(node('div', 'moa-page-header'));
       pageHeader.appendChild(node('div', 'moa-community-mark'));
-      var heading = node('a', 'moa-page-title');
-      if (title && title.href) heading.href = title.href;
-      else heading.removeAttribute('href');
-      pageHeader.appendChild(heading);
+      pageHeader.appendChild(node('a', 'moa-page-title'));
       pageHeader.appendChild(node('span', 'moa-page-context'));
       var tools = node('button', 'moa-page-tools', '⋯');
       tools.type = 'button'; tools.setAttribute('aria-label', '게시판 도구');
@@ -591,23 +592,28 @@
         });
         pageHeader.appendChild(photoSwitch);
       }
-      var compose = document.querySelector('.gall-lnk-box .btn-write');
-      if (compose && type !== 'write') {
-        var composeLink = action('moa-compose', 'edit', '글쓰기', compose);
-        pageHeader.appendChild(composeLink);
-      }
       (group || document.body).insertBefore(pageHeader, (group || document.body).firstChild);
     }
     var name = words(title) || current.displayName;
-    text(pageHeader.querySelector('.moa-page-title'), name);
+    var heading = pageHeader.querySelector('.moa-page-title');
+    var boardHref = title && title.href || null;
+    if (heading.getAttribute('href') !== boardHref) {
+      if (boardHref) heading.href = boardHref; else heading.removeAttribute('href');
+    }
+    text(heading, name);
     text(pageHeader.querySelector('.moa-community-mark'), Array.from(name)[0] || '·');
     var contexts = {mail:'라벨', post:'커뮤니티', photogram:'피드', cafe:'카페', sheet:'워크시트', ebook:'서가', magazine:'섹션'};
     text(pageHeader.querySelector('.moa-page-context'), contexts[current.theme]);
-    var composeLabel = pageHeader.querySelector('.moa-compose .moa-action-value');
-    if (composeLabel) {
+    var compose = type !== 'write' && document.querySelector('.gall-lnk-box .btn-write:not(:disabled):not([aria-disabled="true"])');
+    var composeLink = pageHeader.querySelector('.moa-compose');
+    if (composeLink && compose !== composeTarget) { composeLink.remove(); composeLink = null; }
+    composeTarget = compose;
+    if (compose) {
       var composeName = {mail:'편지 쓰기',post:'게시하기',photogram:'만들기',sheet:'새 행',cafe:'글쓰기',ebook:'새 글',magazine:'기고'}[current.theme];
-      text(composeLabel,composeName);
-      setAttribute(composeLabel.parentNode,'aria-label',composeName);
+      if (!composeLink) { composeLink = action('moa-compose','edit',composeName,compose); pageHeader.appendChild(composeLink); }
+      if (composeLink.getAttribute('href') !== actionHref(compose)) composeLink.href = actionHref(compose);
+      text(composeLink.querySelector('.moa-action-value'),composeName);
+      if (composeLink.getAttribute('aria-label') !== composeName) composeLink.setAttribute('aria-label',composeName);
     }
     var photoView = root.getAttribute('data-moa-photo-view');
     if (!photoView) { photoView = 'feed'; setAttribute(root,'data-moa-photo-view',photoView); }
@@ -652,7 +658,7 @@
     if (window.MoaDetailLayout) window.MoaDetailLayout.disable();
     rows.forEach(function (state,row) { restoreRow(row,state); });
     ownedNodes.forEach(function (element) { element.remove(); });
-    ownedNodes.clear(); rows.clear(); pageHeader = null; listHeading = null; sheetHeader = null; sheetFormula = null;
+    ownedNodes.clear(); rows.clear(); pageHeader = null; composeTarget = null; listHeading = null; sheetHeader = null; sheetFormula = null;
   }
 
   function observe() {
@@ -673,7 +679,7 @@
     });
     // Public writer metadata may be hidden or restored without replacing its
     // node. Re-read those source visibility changes before projecting a name.
-    observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class','id','style','hidden','aria-hidden','src','data-src','href','alt','data-moa-cleanup-active','data-moa-cleanup-hidden'] });
+    observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class','id','style','hidden','aria-hidden','disabled','aria-disabled','src','data-src','href','alt','data-moa-cleanup-active','data-moa-cleanup-hidden'] });
   }
 
   function suppressSourceDarkMode() {
@@ -768,7 +774,7 @@
   }
 
   window.MoaSkin = Object.freeze({
-    version: '3.0.8', apply: apply, disable: disable,
+    version: '3.0.9', apply: apply, disable: disable,
     presentationState: function () {
       var currentRoot = document.documentElement;
       var style = document.getElementById('moa-skin-style');

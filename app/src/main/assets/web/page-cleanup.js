@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.top !== window) return;
-  if (window.MoaPageCleanup && window.MoaPageCleanup.version === '1.0.5') {
+  if (window.MoaPageCleanup && window.MoaPageCleanup.version === '1.0.6') {
     window.MoaPageCleanup.apply();
     return;
   }
@@ -15,12 +15,13 @@
 
   var marker = 'data-moa-cleanup-hidden';
   var rootMarker = 'data-moa-cleanup-active';
+  var verificationAreas = ['#dc-turnstile', '.dc-ts-slot'];
   var protectedAreas = [
     '.thum-txt', '.thum-txtin', '.all-comment-lst', '.gall-detail-lnktb',
     '.moa-entry', '.gallview-tit-box', '#auto_picture_area', '#textbox',
     '[contenteditable]', 'form', '.capcha-code-box', '.upload-wrap',
     '.upload-img-lst', '.voice-player', '.video-player', 'audio', 'video'
-  ];
+  ].concat(verificationAreas);
   var protectedSelector = protectedAreas.join(',');
   // Exact service classes and slot IDs, including IDs that survive the site's
   // own fallback from a power link to a banner. adv-groupno is deliberately not
@@ -44,7 +45,7 @@
   var embeddedAdSelector = 'ins.kakao_ad_area[data-ad-unit],' +
     'ins.adsbygoogle[data-ad-client][data-ad-slot]';
   var editorSelector = '#textbox,[contenteditable],form,.capcha-code-box,' +
-    '.upload-wrap,.upload-img-lst';
+    '.upload-wrap,.upload-img-lst,' + verificationAreas.join(',');
   var extraSelectors = ['.outside-search-box'];
   var hidden = new Map();
   var style = null;
@@ -144,6 +145,7 @@
       kind === 'discovery' ? discoveryModule(node) :
       kind === 'discovery-wrapper' ? discoverySection(node) :
       kind === 'comment-promotion' ? commentPromotion(node) :
+      kind === 'notice-ad' ? safe(node) && node.matches('#notice_list.detail-top-lst > li') && !!node.querySelector('.detail-top-lnk > a > .ntc-line-ad') :
       kind === 'embedded-ad' ? embeddedAd(node) : safe(node);
   }
 
@@ -254,7 +256,7 @@
         hide(node, 'comment-promotion');
       });
       document.querySelectorAll('#notice_list.detail-top-lst > li').forEach(function (row) {
-        if (row.querySelector('.detail-top-lnk > a > .ntc-line-ad')) hide(row);
+        hide(row, 'notice-ad');
       });
       document.querySelectorAll('.view-btm-con').forEach(function (node) {
         if (!discoveryModule(node)) return;
@@ -281,7 +283,7 @@
     // The verified external-search form is intentionally removable; a login,
     // upload, editor, or community-search form in that section is not.
     var forbidden = '.con-search-box,#writeForm,#comment_write,input[type="password"],' +
-      'input[type="file"],textarea,[contenteditable],.capcha-code-box,.thum-txt,.all-comment-lst';
+      'input[type="file"],textarea,[contenteditable],.capcha-code-box,.thum-txt,.all-comment-lst,' + verificationAreas.join(',');
     if (section.querySelector(forbidden)) return false;
     // Use an exact wrapper with only the source heading and external search.
     return Array.prototype.every.call(section.childNodes, function (child) {
@@ -338,6 +340,6 @@
     if (document.documentElement) document.documentElement.removeAttribute(rootMarker);
   }
 
-  window.MoaPageCleanup = Object.freeze({ version: '1.0.5', apply: apply, disable: disable });
+  window.MoaPageCleanup = Object.freeze({ version: '1.0.6', apply: apply, disable: disable });
   apply();
 })();

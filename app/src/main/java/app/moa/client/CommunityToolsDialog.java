@@ -195,6 +195,10 @@ public final class CommunityToolsDialog {
 
     private void showArticles(boolean recent) {
         page(recent ? "최근 본 글" : "글 보관함");
+        EditText query = makeInput("제목에서 찾기", 200, false, "article_search");
+        LinearLayout entries = new LinearLayout(activity);
+        entries.setOrientation(LinearLayout.VERTICAL);
+        Runnable refresh = () -> renderArticleResults(recent, query, entries);
         if (recent) {
             paragraph("최근 100개 글을 이 기기에 기록해요. 기록을 꺼도 기존 목록은 유지되며 전체 삭제로 지울 수 있어요.");
             CheckBox enabled = checkbox("최근 본 글 기록", CommunityStore.isHistoryEnabled(activity), "history_enabled");
@@ -202,44 +206,44 @@ public final class CommunityToolsDialog {
                 CommunityStore.setHistoryEnabled(activity, checked); host.onOptionsChanged();
             });
             button("최근 기록 전체 삭제", "history_clear", () -> confirm("최근 기록을 모두 삭제할까요?", () -> {
-                CommunityStore.clearHistory(activity); showArticles(true);
+                CommunityStore.clearHistory(activity); refresh.run();
             }));
         } else {
             paragraph("글의 링크와 제목을 보관해요. 원문이 삭제되면 다시 볼 수 없어요. 최대 200개이며 가득 차면 오래된 보관 링크부터 정리돼요.");
             String target = CommunityStore.canonicalArticleUrl(host.currentUrl());
             Button save = button("현재 글 보관", "article_save_current", () -> {
-                if (CommunityStore.saveArticle(activity, host.currentUrl(), host.currentTitle())) showArticles(false);
+                if (CommunityStore.saveArticle(activity, host.currentUrl(), host.currentTitle())) refresh.run();
             });
             save.setEnabled(target != null);
             save.setAlpha(target == null ? .5f : 1f);
             if (target == null) paragraph("글을 연 뒤 현재 글을 보관할 수 있어요.");
         }
-        EditText query = input("제목에서 찾기", 200, false, "article_search");
-        LinearLayout entries = new LinearLayout(activity);
-        entries.setOrientation(LinearLayout.VERTICAL);
+        content.addView(query, spaced());
         content.addView(entries, new LinearLayout.LayoutParams(-1, -2));
-        Runnable render = () -> {
-            entries.removeAllViews();
-            List<CommunityStore.Article> items = recent ? CommunityStore.recentArticles(activity) : CommunityStore.savedArticles(activity);
-            String filter = query.getText().toString().trim().toLowerCase(Locale.ROOT);
-            int count = 0;
-            for (CommunityStore.Article article : items) {
-                if (!article.title.toLowerCase(Locale.ROOT).contains(filter)) continue;
-                count++;
-                Button open = makeButton(article.title, () -> { dismiss(); host.openUrl(article.url); });
-                open.setTag("article_open"); entries.addView(open, spaced());
-                TextView date = label(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(article.savedAt)), 12, false);
-                entries.addView(date, spaced());
-                Button remove = makeButton("목록에서 삭제", () -> {
-                    if (recent) CommunityStore.removeRecentArticle(activity, article.url);
-                    else CommunityStore.removeSavedArticle(activity, article.url);
-                    showArticles(recent);
-                });
-                remove.setTag("article_delete"); entries.addView(remove, spaced());
-            }
-            if (count == 0) entries.addView(label(filter.isEmpty() ? "아직 글이 없어요." : "일치하는 제목이 없어요.", 14, false), spaced());
-        };
-        query.addTextChangedListener(watcher(render)); render.run();
+        query.addTextChangedListener(watcher(refresh));
+        refresh.run();
+    }
+
+    private void renderArticleResults(boolean recent, EditText query, LinearLayout entries) {
+        entries.removeAllViews();
+        List<CommunityStore.Article> items = recent ? CommunityStore.recentArticles(activity) : CommunityStore.savedArticles(activity);
+        String filter = query.getText().toString().trim().toLowerCase(Locale.ROOT);
+        for (CommunityStore.Article article : items) {
+            if (!article.title.toLowerCase(Locale.ROOT).contains(filter)) continue;
+            Button open = makeButton(article.title, () -> { dismiss(); host.openUrl(article.url); });
+            open.setTag("article_open"); entries.addView(open, spaced());
+            TextView date = label(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(article.savedAt)), 12, false);
+            entries.addView(date, spaced());
+            Button remove = makeButton("목록에서 삭제", () -> {
+                if (recent) CommunityStore.removeRecentArticle(activity, article.url);
+                else CommunityStore.removeSavedArticle(activity, article.url);
+                renderArticleResults(recent, query, entries);
+            });
+            remove.setTag("article_delete"); entries.addView(remove, spaced());
+        }
+        if (entries.getChildCount() == 0) {
+            entries.addView(label(filter.isEmpty() ? "아직 글이 없어요." : "일치하는 제목이 없어요.", 14, false), spaced());
+        }
     }
 
     private void showAffixScopes() {
@@ -342,6 +346,12 @@ public final class CommunityToolsDialog {
     }
 
     private EditText input(String hint, int maximum, boolean multiline, String tag) {
+        EditText view = makeInput(hint, maximum, multiline, tag);
+        content.addView(view, spaced());
+        return view;
+    }
+
+    private EditText makeInput(String hint, int maximum, boolean multiline, String tag) {
         EditText view = new EditText(activity); view.setTag(tag); view.setHint(hint); view.setTextColor(colors.text); view.setHintTextColor(colors.mutedText);
         view.setTextSize(16); view.setMinHeight(dp(48)); view.setPadding(dp(10), dp(8), dp(10), dp(8));
         view.setInputType(InputType.TYPE_CLASS_TEXT | (multiline ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
@@ -349,7 +359,7 @@ public final class CommunityToolsDialog {
         view.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         view.setFilters(new InputFilter[] {new InputFilter.LengthFilter(maximum)});
         view.setBackgroundTintList(ColorStateList.valueOf(colors.accent));
-        content.addView(view, spaced()); return view;
+        return view;
     }
 
     private Spinner spinner(String[] labels, String tag) {

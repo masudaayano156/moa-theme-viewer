@@ -4,6 +4,11 @@
   // Re-injection on a theme change must not turn the current draft into its own baseline.
   if (window.MoaDrafts && window.MoaDrafts.version === 3) return;
   var selectors = ['#writeForm #subject', '#writeForm #textbox', '#comment_write #comment_memo'];
+  // These original cloned editors have no stable restoration target. Track
+  // their edits for the navigation prompt without adding them to saved drafts.
+  var replySelector = 'form#comment_write_reple textarea#comment_memo_reple,form#comment_write_mention textarea#comment_memo_reple,' +
+    'form#comment_write_modify textarea#comment_memo_modify,form[id^="comment_write_img"] textarea[name="comment_memo_img"]';
+  var trackedSelector = selectors.join(',') + ',' + replySelector;
   var baseline = null, interacted = false, startedEarly = document.readyState === 'loading';
   var originals = new WeakMap(), activeComment = null, requestedComment = '', keyboardFocus = null;
   function textValue(element) {
@@ -11,7 +16,7 @@
   }
   function editorTarget(target) {
     if (!target || !target.closest) return null;
-    return target.closest(selectors.join(','));
+    return target.closest(trackedSelector);
   }
   function originalFor(element, refresh) {
     var context = fieldContext(element), original = originals.get(element);
@@ -47,7 +52,7 @@
       fields.push([selector, element.isContentEditable ? element.innerHTML : String(element.value || '')]);
     });
     var files = [];
-    if (document.querySelector('#writeForm, #comment_write')) {
+    if (document.querySelector('#writeForm, #comment_write,' + replySelector)) {
       document.querySelectorAll('input[type="file"]').forEach(function (input) {
         Array.prototype.forEach.call(input.files || [], function (file) {
           files.push([input.id || input.name, file.name, file.size, file.type, file.lastModified]);
@@ -83,7 +88,7 @@
     // restoration into a comment editor.
     if (event.type === 'focusin') { tab = keyboardFocus; keyboardFocus = null; }
     if (event.type === 'pointerdown') keyboardFocus = null;
-    if (!target || !target.closest || !target.closest('#writeForm, #comment_write') && target.type !== 'file') return;
+    if (!target || !target.closest || !editor && !target.closest('#writeForm, #comment_write') && target.type !== 'file') return;
     if (event.type === 'focusin') {
       if (!interacted && startedEarly) baseline = editorSnapshot();
       if (editor) {
@@ -113,8 +118,21 @@
     }
     interacted = true;
     if (editor && /^(beforeinput|input|change|paste|drop)$/.test(event.type)) {
-      var edited = originalFor(editor, /^(beforeinput|paste|drop)$/.test(event.type));
-      edited.authored = true; edited.toolbarOnly = false;
+      var beforeChange = /^(beforeinput|paste|drop)$/.test(event.type);
+      var edited = originalFor(editor, beforeChange);
+      if (!beforeChange) {
+        if (textValue(editor) !== edited.text) edited.authored = true;
+        edited.toolbarOnly = false;
+      } else if (!edited.authored) {
+        // The site may cancel typing/paste or apply its own edit without a
+        // native input event. An attempted edit alone cannot clear a saved draft.
+        var priorText = edited.text;
+        setTimeout(function () {
+          if (!edited.authored && originals.get(editor) === edited && fieldContext(editor) === edited.context && textValue(editor) !== priorText) {
+            edited.text = priorText; edited.authored = true;
+          }
+        }, 0);
+      }
     } else if (event.type === 'click' && target.closest('#writeForm') && !target.closest('input[type="submit"],button[type="submit"]')) {
       var body = document.querySelector('#writeForm #textbox');
       if (body) {
@@ -147,18 +165,24 @@
     if (pageKey(location.href) !== pageKey(expected)) return {state:'unknown'};
     if (!/^\/(?:write|modify|board|mini|person)\//.test(location.pathname)) return {state:'clean'};
     var current = editorSnapshot();
+    if (current.files) return {state:'dirty'};
+    var replies = Array.from(document.querySelectorAll(replySelector)).filter(function (element) { return element.getClientRects().length; });
+    if (replies.some(function (element) {
+      var original = originals.get(element);
+      return original && original.authored && original.context === fieldContext(element) && original.text !== textValue(element);
+    })) return {state:'dirty'};
+    if (!startedEarly && replies.some(function (element) { return textValue(element).trim(); })) return {state:'unknown'};
     if (!current.present) {
       return {state:/^\/(?:write|modify)\//.test(location.pathname) ? 'unknown' : 'clean'};
     }
     var edit = /(?:^\/modify\/|\/modify\/)/.test(location.pathname) || /(?:^|[?&])(?:mode|action)=modify(?:&|$)/.test(location.search);
-    if (current.files) return {state:'dirty'};
     if (edit && startedEarly && !interacted) baseline = current;
     if (edit && baseline && current.signature !== baseline.signature) return {state:'dirty'};
     // A late installation cannot prove that an existing edit form was untouched.
     if (edit && !startedEarly) return {state:'unknown'};
     if (edit) return {state:'clean'};
     var text = capture(expected);
-    if (text.fields.length || current.files) return {state:'dirty'};
+    if (text.fields.length) return {state:'dirty'};
     var body = document.querySelector('#writeForm #textbox');
     if (body && body.querySelector('img,video,audio,iframe,canvas,object')) return {state:'dirty'};
     // Older WebView providers may install this helper after the user could type.
@@ -209,33 +233,36 @@
     // clears their own text instead produces an eligible empty snapshot, removing it.
     return {eligible:authored, fields:fields};
   }
-  function restorable(fields, expected) {
-    if (!onExpectedPage(expected) || !Array.isArray(fields)) return [];
-    return fields.filter(function (field) {
-      if (!field || selectors.indexOf(field.selector) < 0 || typeof field.text !== 'string' || !field.text.trim()) return false;
-      var element = document.querySelector(field.selector);
-      if (!element || !element.getClientRects().length || element.getAttribute('type') === 'password') return false;
-      if (field.context !== fieldContext(element)) return false;
-      if (element.id === 'comment_memo' && (!activeComment || activeComment.element !== element || activeComment.context !== field.context)) return false;
-      var current = element.isContentEditable ? element.innerText : element.value;
-      if (current && String(current).trim()) return false;
-      return !element.isContentEditable || !element.querySelector('img,video,audio,iframe,canvas,object,input');
-    });
+  function restorableEditor(field, expected) {
+    if (!onExpectedPage(expected) || !field || selectors.indexOf(field.selector) < 0 || typeof field.text !== 'string' || !field.text.trim()) return null;
+    var element = document.querySelector(field.selector);
+    if (!element || !element.getClientRects().length || element.getAttribute('type') === 'password') return null;
+    if (field.context !== fieldContext(element)) return null;
+    if (element.id === 'comment_memo' && (!activeComment || activeComment.element !== element || activeComment.context !== field.context)) return null;
+    if (textValue(element).trim() || element.isContentEditable && element.querySelector('img,video,audio,iframe,canvas,object,input')) return null;
+    return element;
+  }
+  function canRestore(fields, expected) {
+    return Array.isArray(fields) && fields.some(function (field) { return restorableEditor(field, expected); });
   }
   function restore(fields, expected) {
-    var ready = restorable(fields, expected);
-    if (ready.length && !interacted) { baseline = editorSnapshot(); interacted = true; }
-    ready.forEach(function (field) {
-      var element = document.querySelector(field.selector);
+    if (!Array.isArray(fields)) return 0;
+    var restored = 0;
+    fields.forEach(function (field) {
+      // A preceding input listener can populate or remove the next editor.
+      var element = restorableEditor(field, expected);
+      if (!element) return;
+      if (!interacted) { baseline = editorSnapshot(); interacted = true; }
       var original = originalFor(element, false);
       original.text = textValue(element);
       original.authored = true; original.toolbarOnly = false;
       if (element.isContentEditable) element.innerText = field.text;
       else element.value = field.text;
+      restored++;
       element.dispatchEvent(new Event('input', {bubbles:true}));
     });
-    return ready.length;
+    return restored;
   }
-  window.MoaDrafts = {version:3,capture:capture,canRestore:function(fields,expected){return restorable(fields,expected).length>0;},restore:restore,
+  window.MoaDrafts = {version:3,capture:capture,canRestore:canRestore,restore:restore,
     navigationState:navigationState};
 })();

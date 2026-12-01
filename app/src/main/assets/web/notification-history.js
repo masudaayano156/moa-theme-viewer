@@ -10,6 +10,7 @@
   var prefix = 'moa_notification_inbox_v1:', owned = 'data-moa-inbox-owned';
   var currentAccount = null, currentPage = location.href, data = empty(), memory = new Map(), dirty = new Set();
   var panel = null, style = null, list = null, count = null, readButton = null, clearButton = null;
+  var rowItems = new WeakMap();
   var observer = null, interval = null, gone = false, scheduled = false, rendered = '', lastState = '';
   var returnFocus = null, panelAccount = '', panelPage = '';
   var lastReceipt = 0;
@@ -28,15 +29,18 @@
     var field = document.getElementById('user_id'), value = String(field && field.value || '');
     return /^[A-Za-z0-9_-]{1,120}$/.test(value) ? value : '';
   }
-  function plain(value) {
+  function plainText(value) {
+    return typeof value === 'string' ? value.slice(0, 2048).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240) : '';
+  }
+  function textFromMarkup(value) {
     if (typeof value !== 'string') return '';
     // Template contents are inert: markup cannot execute or fetch media.
     var template = document.createElement('template'); template.innerHTML = value.slice(0, 2048);
     template.content.querySelectorAll('script,style,iframe,object').forEach(function (node) { node.remove(); });
-    return (template.content.textContent || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240);
+    return plainText(template.content.textContent);
   }
   function safeUrl(value) {
-    if (typeof value !== 'string' || !value || value.length > 512) return '';
+    if (typeof value !== 'string' || value.length > 512 || !value.trim()) return '';
     try {
       var url = new URL(value, location.href), valid = true, comments = url.searchParams.getAll('comment');
       if (url.protocol !== 'https:' || url.hostname !== 'm.dcinside.com' || url.username || url.password ||
@@ -68,16 +72,16 @@
   function deletedRecord(value) {
     if (!value || typeof value !== 'object') return null;
     var type = kind(value.kind), url = safeUrl(value.url), date = timestamp(value.date);
-    var stamp = typeof value.stamp === 'string' ? value.stamp : fingerprint(plain(value.text));
+    var stamp = typeof value.stamp === 'string' ? value.stamp : fingerprint(plainText(value.text));
     if (!type || !url || !date || !/^[a-f0-9]{8}:[0-9]{1,3}$/.test(stamp)) return null;
     var origin = value.origin === 'popup' ? 'popup' : 'site';
     return {key:type + '|' + url + '|' + date, kind:type, url:url, date:date, origin:origin, popupDate:popupDate(value.popupDate, date, origin), stamp:stamp};
   }
-  function record(value, receiving) {
+  function record(value, receiving, hasMarkup) {
     if (!value || typeof value !== 'object') return null;
     try {
       var type = kind(value.kind), url = safeUrl(value.url), date = receiving ? Math.max(Date.now(), lastReceipt + 1) : timestamp(value.date);
-      var text = plain(value.text);
+      var text = hasMarkup ? textFromMarkup(value.text) : plainText(value.text);
       if (!type || !url || !date || !text) return null;
       if (receiving) lastReceipt = date;
       var origin = receiving || value.origin === 'popup' ? 'popup' : 'site';
@@ -116,21 +120,24 @@
     try { localStorage.setItem(prefix + currentAccount, JSON.stringify(data)); dirty.delete(currentAccount); }
     catch (_) { dirty.add(currentAccount); }
   }
+  function sameNotification(old, item) {
+    return old.kind === item.kind && old.url === item.url && Math.abs(old.date - item.date) <= 20000 &&
+      (old.stamp ? old.stamp === fingerprint(item.text) : old.text === item.text);
+  }
   function add(item) {
     if (!item) return false;
     var exact = data.items.find(function (old) { return old.key === item.key; }) || data.deleted.find(function (old) { return old.key === item.key; });
     if (exact) {
-      if (item.origin === 'site' && exact.origin === 'popup') { exact.origin = 'site'; return true; }
+      if (item.origin === 'site' && exact.origin === 'popup') { exact.origin = 'site'; exact.popupDate = exact.date; return true; }
       return false;
     }
     // A source history entry is written shortly after its popup. Match that
     // receipt once, then retain the exact site occurrence timestamp. Distinct
     // later site timestamps remain independent events, including at one URL.
-    var nearby = function (old) { return old.kind === item.kind && old.url === item.url && (old.stamp ? old.stamp === fingerprint(item.text) : old.text === item.text) && Math.abs(old.date - item.date) <= 20000; };
     if (item.origin === 'site') {
       var candidates = [];
-      data.items.forEach(function (old, index) { if (old.origin === 'popup' && nearby(old)) candidates.push({old:old,index:index,deleted:false}); });
-      data.deleted.forEach(function (old, index) { if (old.origin === 'popup' && nearby(old)) candidates.push({old:old,index:index,deleted:true}); });
+      data.items.forEach(function (old, index) { if (old.origin === 'popup' && sameNotification(old, item)) candidates.push({old:old,index:index,deleted:false}); });
+      data.deleted.forEach(function (old, index) { if (old.origin === 'popup' && sameNotification(old, item)) candidates.push({old:old,index:index,deleted:true}); });
       candidates.sort(function (a, b) { return a.old.date - b.old.date; });
       if (candidates.length) {
         var match = candidates[0]; item.read = match.old.read; item.popupDate = match.old.date;
@@ -140,10 +147,6 @@
         } else data.items.splice(match.index, 1, item);
         data.items.sort(function (a, b) { return b.date - a.date; }); return true;
       }
-    } else if (data.items.some(nearby) || data.deleted.some(nearby)) {
-      // The source history can precede its popup. A local read/delete during
-      // that delay still belongs to this occurrence and must not be undone.
-      return false;
     }
     if (item.date <= data.clearedBefore) return false;
     data.items.push(item); data.items.sort(function (a, b) { return b.date - a.date; }); data.items = data.items.slice(0, 100); return true;
@@ -166,7 +169,7 @@
           var comment = String(value.comment_no); if (!/^[1-9][0-9]{0,18}$/.test(comment)) return;
           url += '?comment=' + comment;
         }
-        var item = record({kind:value.type, url:url, text:value.subject, date:value.reg_date, read:false}, false); if (item) incoming.push(item);
+        var item = record({kind:value.type, url:url, text:value.subject, date:value.reg_date, read:false}, false, true); if (item) incoming.push(item);
       });
       incoming.sort(function (a, b) { return a.date - b.date; }).forEach(function (item) { changed = add(item) || changed; });
     } catch (_) {}
@@ -220,8 +223,15 @@
   function render() {
     if (!panel || !list) return;
     var signature = JSON.stringify(data) + '|' + !!currentAccount; if (signature === rendered) return; rendered = signature;
+    var focused = document.activeElement;
+    var oldRow = list.contains(focused) && focused.closest('.moa-inbox-item');
+    var oldIndex = oldRow ? Array.prototype.indexOf.call(list.children, oldRow) : -1;
+    var keptItem = oldRow && currentItem(rowItems.get(oldRow));
     list.replaceChildren(); count.textContent = '읽지 않은 알림 ' + unread() + '개';
     readButton.disabled = unread() === 0; clearButton.disabled = data.items.length === 0;
+    if ((oldRow && !data.items.length) || ((focused === clearButton || focused === readButton) && focused.disabled)) {
+      panel.querySelector('.moa-inbox-close').focus({preventScroll:true});
+    }
     if (!currentAccount || !data.items.length) {
       var emptyRow = document.createElement('li'); emptyRow.className = 'moa-inbox-empty';
       emptyRow.textContent = currentAccount ? '댓글·답글 알림이 없습니다.' : '로그인하면 댓글·답글 알림을 볼 수 있습니다.'; list.append(emptyRow); return;
@@ -230,6 +240,7 @@
       var row = document.createElement('li'), link = document.createElement('a'), badge = document.createElement('span');
       var title = document.createElement('span'), date = document.createElement('time');
       row.className = 'moa-inbox-item'; row.setAttribute('data-unread', item.read ? 'false' : 'true');
+      rowItems.set(row, item);
       link.className = 'moa-inbox-link'; link.href = item.url;
       badge.className = 'moa-inbox-kind'; badge.textContent = item.kind === 'R' ? '댓글' : '답글';
       title.className = 'moa-inbox-title'; title.textContent = item.text;
@@ -246,6 +257,11 @@
       var remove = button('×', '이 알림 삭제', function () { removeItem(item); }, 'moa-inbox-remove');
       row.append(link, remove); list.append(row);
     });
+    if (oldRow) {
+      var index = keptItem ? data.items.indexOf(keptItem) : Math.min(oldIndex, data.items.length - 1);
+      var control = list.children[index].querySelector(focused.tagName === 'BUTTON' ? 'button' : 'a');
+      control.focus({preventScroll:true});
+    }
   }
   function installStyle() {
     if (style && style.isConnected || !document.documentElement) return;
@@ -304,10 +320,18 @@
     if (interval === null) interval = setInterval(refresh, 1500);
     render(); notify(); return true;
   }
-  function receive(value) {
+  function receive(value, format) {
     if (!active() || window.__moaInAppAlertsEnabled !== true) return false;
     refresh(); if (!currentAccount) return false;
-    var item = record(value, true); if (!add(item)) return false;
+    var item = record(value, true, format !== 'text');
+    if (!item) return false;
+    // The foreground helper forwards each original badge once. Match one
+    // receipt to one source entry even if several comments share a title/URL.
+    var matching = data.items.concat(data.deleted).filter(function (old) {
+      return old.origin === 'site' && !old.popupDate && sameNotification(old, item);
+    }).sort(function (a, b) { return a.date - b.date; });
+    if (matching.length) { matching[0].popupDate = item.date; save(); return false; }
+    if (!add(item)) return false;
     save(); render(); notify(); return true;
   }
   function schedule() {

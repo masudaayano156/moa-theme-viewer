@@ -84,6 +84,7 @@
     return String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 240);
   }
   function safeUrl(value) {
+    if (typeof value !== 'string' || value.length > 512 || !value.trim()) return '';
     try {
       var url = new URL(value, location.href);
       if (url.protocol !== 'https:' || url.hostname !== 'm.dcinside.com' || url.username || url.password ||
@@ -103,7 +104,7 @@
     // The official R and RR branches insert these exact badges. Promotions,
     // guestbook, repost and video notifications use other badges or popups.
     if (label !== '댓글' && label !== '답글') return null;
-    var url = safeUrl(link.getAttribute('href') || '');
+    var url = safeUrl(link.getAttribute('href'));
     if (!url) return null;
     var walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT), part, text = '';
     while ((part = walker.nextNode())) {
@@ -130,7 +131,7 @@
     seen.add(key);
     if (seen.size > 100) seen.delete(seen.values().next().value);
     if (saveHistory && window.MoaNotificationInbox && typeof window.MoaNotificationInbox.receive === 'function')
-      window.MoaNotificationInbox.receive(item);
+      window.MoaNotificationInbox.receive(item, 'text');
   }
   function dismiss() {
     if (timer !== null) clearTimeout(timer); timer = null;

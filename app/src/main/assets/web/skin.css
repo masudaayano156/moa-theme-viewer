@@ -512,7 +512,8 @@ html[data-moa-theme][data-moa-layout="app"] .wrt-lst > li.subject { border-top:1
 html[data-moa-theme][data-moa-layout="app"] #writeForm #subject { min-height:64px; padding:18px 16px; border:0; border-radius:0; }
 html[data-moa-theme][data-moa-layout="app"] .wrt-form-box .btm-wrt-btns { padding:14px 16px; border-top:1px solid var(--moa-line); }
 html[data-moa-theme][data-moa-layout="app"] .comment-write-btm { padding:16px 12px; border-top:1px solid var(--moa-line); }
-html[data-moa-theme][data-moa-layout="app"] #comment_write { border:1px solid var(--moa-line); border-radius:14px; overflow:hidden; }
+/* Site verification widgets can extend past the rounded form on narrow screens. */
+html[data-moa-theme][data-moa-layout="app"] #comment_write { border:1px solid var(--moa-line); border-radius:14px; }
 html[data-moa-theme][data-moa-layout="app"] #comment_memo { border:0; border-radius:0; padding:16px; }
 html[data-moa-theme][data-moa-layout="app"] #comment_write > .btm-wrt-btns { padding:8px 10px; border-top:1px solid var(--moa-line); }
 

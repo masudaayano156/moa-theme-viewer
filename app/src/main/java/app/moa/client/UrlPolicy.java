@@ -63,7 +63,8 @@ public final class UrlPolicy {
             }
             if (view && no == null) return null;
             String kind = path.startsWith("/mini/") ? "mini" : path.startsWith("/person/") ? "person" : "board";
-            return "https://m.dcinside.com/"+kind+"/"+id+(view?"/"+no:"")+filters;
+            String fragment = view && "comment_box".equals(uri.getRawFragment()) ? "#comment_box" : "";
+            return "https://m.dcinside.com/"+kind+"/"+id+(view?"/"+no:"")+filters+fragment;
         } catch (Exception invalid) { return null; }
     }
 
