@@ -24,12 +24,15 @@ Android 8.0 이상 · 버전 코드 24. 배포용 소스는 `eff08dbe05437096a62
 | 공개 소스와 개발본 대조 | 앱 파일 71개의 경로가 일치. 줄바꿈 정규화 후 69개는 내용도 같고, Java 파일 2개에서는 개발 전용 오프라인 모드와 테스트 연결 코드를 제외 |
 | VirusTotal | 2026-12-01 10:02:35 KST 기준으로 악성 탐지 0개, 미탐지 66개, 파일 형식 미지원 6개, 시간 초과 0개입니다. 미지원 엔진 6개는 이 APK를 판정하지 못했습니다. [VirusTotal 원본](https://www.virustotal.com/gui/file/e855046de77f6aa753b5931a0e0a4557bd203edb7ceb6762b99b44bdb5f5e58d) · [검사 시점 기록](reports/v0.9.3-virustotal.json) |
 | 의존성·OSV | 2026-12-01 09:52:59 KST에 Maven 패키지 16개를 조회해 알려진 취약점과 일치한 항목 0개. [의존성 목록](reports/v0.9.3-dependencies.cdx.json) · [OSV 조회 기록](reports/v0.9.3-dependencies-osv.json) |
-| GitHub 소스 검사 | 워크플로 성공. 소스 검사 시점에 열려 있던 CodeQL 경고 10건. [GitHub 소스 검사](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/46548394135) |
+| GitHub 소스 검사 | 워크플로 성공. 소스 검사 시점에 열려 있던 CodeQL 경고 10건. [GitHub 소스 검사](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/46548394135) · [경고별 검토 범위](codeql-review.md) |
+| 공개 APK 재검증 | 두 GitHub 작업 성공. 다운로드한 APK의 해시·서명과 재빌드 ZIP 항목 98개 전부를 대조하고 GitHub CLI로 검증 증명을 확인. [GitHub APK 재검증](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/46550737498) · [실행·증명 기록](reports/v0.9.3-ci.json) |
 | 비밀정보 제외 검사 | 공개 소스와 Git 이력, APK 내부 항목 98개에서 대조한 프로젝트 비밀값·테스트 표식 일치 0건. [대조 범위와 한계](reports/v0.9.3-secret-exclusion.json) |
 
 [버전·체크섬](releases/v0.9.3.json) · [APK와 권한](reports/v0.9.3-apk.json) · [재빌드 대조](reports/v0.9.3-rebuild.json) · [기능 검사 기록](reports/v0.9.3-review.json)
 
 사람 확인과 등록·첨부 흐름은 오프라인 모의 화면에서 검사했습니다. 실제 계정의 인증·게시·업로드나 실기기 알림 수신은 이 기능 검사의 범위 밖입니다. [소스 검토 범위](source-review.md)
+
+[0.9.3 AI 보안 검토용 텍스트](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.3/moa-0.9.3-ai-security-review.txt)는 소스와 검사 근거를 고정한 UTF-8 파일입니다. APK에서 읽은 Manifest·실제 권한, VirusTotal·재빌드·CodeQL 경고의 근거를 포함합니다. 제3자 라이브러리의 전체 소스와 DEX 전체 역컴파일은 자료 범위 밖입니다.
 
 ## 이전 0.9.2 검사 결과
 

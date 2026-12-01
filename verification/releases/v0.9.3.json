@@ -42,6 +42,10 @@
     "timeout_engines": 0
   },
   "ci_verification": {
-    "status": "pending"
+    "status": "completed",
+    "url": "https://github.com/masudaayano156/moa-theme-viewer/actions/runs/46550737498",
+    "github_cli_attestation_verified": true,
+    "scope": "GitHub verified the public APK identity, signatures, source metadata and all packaged entries.",
+    "bit_exact_reproduction": false
   }
 }

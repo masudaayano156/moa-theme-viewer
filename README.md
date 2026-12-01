@@ -14,6 +14,10 @@ APK SHA-256은 `e855046de77f6aa753b5931a0e0a4557bd203edb7ceb6762b99b44bdb5f5e58d
 
 VirusTotal에서 이 APK를 검사했습니다. 2026-12-01 10:02:35 KST 기준으로 악성 탐지 0개, 미탐지 66개, 파일 형식 미지원 6개, 시간 초과 0개입니다. 미지원 엔진 6개는 이 APK를 판정하지 못했습니다. [VirusTotal 원본](https://www.virustotal.com/gui/file/e855046de77f6aa753b5931a0e0a4557bd203edb7ceb6762b99b44bdb5f5e58d) · [검사 시점 기록](verification/reports/v0.9.3-virustotal.json)
 
+GitHub가 배포 APK를 다시 내려받아 해시·서명과 재빌드한 ZIP 항목 98개의 내용을 확인했습니다. [GitHub APK 재검증](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/46550737498)
+
+[0.9.3 AI 보안 검토용 텍스트](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.3/moa-0.9.3-ai-security-review.txt)는 이 APK의 공개 소스, APK에서 읽은 평문 Manifest·권한, VirusTotal·재빌드·CodeQL 결과를 함께 검토하는 UTF-8 파일입니다. 설치에는 APK만 필요합니다.
+
 ## 기능
 
 - 메일함(Gmail 참고)·X·인스타그램·엑셀·네이버 카페·E-book·매거진 스타일. 표시 이름을 바꿔도 기존 테마 설정과 저장한 페이지는 유지됩니다.
