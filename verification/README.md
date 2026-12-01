@@ -10,7 +10,28 @@
 - [발견 사항과 수정 기록](source-review.md)
 - [공개 자동 검사 실행 기록](https://github.com/masudaayano156/moa-theme-viewer/actions)
 
-## 최신 0.9.2 검사 결과
+## 0.9.3 검사 결과
+
+Android 8.0 이상 · 버전 코드 24. 배포용 소스는 `eff08dbe05437096a62a0b91655482b56c23c9ac`입니다. [소스 커밋](https://github.com/masudaayano156/moa-theme-viewer/tree/eff08dbe05437096a62a0b91655482b56c23c9ac) · [릴리스·다운로드](https://github.com/masudaayano156/moa-theme-viewer/releases/tag/v0.9.3) · [사용자 변경 이력](../CHANGELOG.md)
+
+| 검사 대상 | 확인한 결과 |
+|---|---|
+| 12월 1일 개발본 기능 검사 | Android JVM 691개, 웹 295개, Android 15 에뮬레이터 계측 6개 통과. Android lint 오류 0건, 라이브러리 새 버전 안내 5건 |
+| 서명 APK | 1,210,684바이트. 배포용 인증서로 v2·v3 서명 확인. APK SHA-256은 `e855046de77f6aa753b5931a0e0a4557bd203edb7ceb6762b99b44bdb5f5e58d`입니다. |
+| 실제 APK 권한 | 인터넷과 Android 8~9용 저장소 쓰기·암묵적 읽기. 명시적 선언 2개, APK 검사에서 3개 |
+| 공개 소스 릴리스 빌드 | Android lint 오류·경고 0건. APK에 기록된 소스 커밋과 배포용 소스가 일치 |
+| 독립 재빌드 | DEX·Manifest·리소스·웹 자산을 포함한 ZIP 항목 98개 모두 내용 일치. 서명 블록을 제거한 뒤에도 ZIP 포장 바이트에는 차이가 있음 |
+| 공개 소스와 개발본 대조 | 앱 파일 71개의 경로가 일치. 줄바꿈 정규화 후 69개는 내용도 같고, Java 파일 2개에서는 개발 전용 오프라인 모드와 테스트 연결 코드를 제외 |
+| VirusTotal | 2026-12-01 10:02:35 KST 기준으로 악성 탐지 0개, 미탐지 66개, 파일 형식 미지원 6개, 시간 초과 0개입니다. 미지원 엔진 6개는 이 APK를 판정하지 못했습니다. [VirusTotal 원본](https://www.virustotal.com/gui/file/e855046de77f6aa753b5931a0e0a4557bd203edb7ceb6762b99b44bdb5f5e58d) · [검사 시점 기록](reports/v0.9.3-virustotal.json) |
+| 의존성·OSV | 2026-12-01 09:52:59 KST에 Maven 패키지 16개를 조회해 알려진 취약점과 일치한 항목 0개. [의존성 목록](reports/v0.9.3-dependencies.cdx.json) · [OSV 조회 기록](reports/v0.9.3-dependencies-osv.json) |
+| GitHub 소스 검사 | 워크플로 성공. 소스 검사 시점에 열려 있던 CodeQL 경고 10건. [GitHub 소스 검사](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/46548394135) |
+| 비밀정보 제외 검사 | 공개 소스와 Git 이력, APK 내부 항목 98개에서 대조한 프로젝트 비밀값·테스트 표식 일치 0건. [대조 범위와 한계](reports/v0.9.3-secret-exclusion.json) |
+
+[버전·체크섬](releases/v0.9.3.json) · [APK와 권한](reports/v0.9.3-apk.json) · [재빌드 대조](reports/v0.9.3-rebuild.json) · [기능 검사 기록](reports/v0.9.3-review.json)
+
+사람 확인과 등록·첨부 흐름은 오프라인 모의 화면에서 검사했습니다. 실제 계정의 인증·게시·업로드나 실기기 알림 수신은 이 기능 검사의 범위 밖입니다. [소스 검토 범위](source-review.md)
+
+## 이전 0.9.2 검사 결과
 
 로그인·분할 화면·페이지 이동·초안·알림함·화면 갱신·이미지 저장에서 재현한 문제 묶음 17개를 수정했습니다. Android lint 경고 41개를 코드·리소스 수정 37개와 확인한 오탐의 좁은 예외 4개로 정리했습니다. Firebase·백그라운드 푸시·새 알림 권한은 추가하지 않았습니다.
 
@@ -174,7 +195,7 @@ AI 검토 자료: **1,025,238 bytes, UTF-8, 106개 섹션**. 자료 SHA-256: `34
 Python 3와 Android SDK Build Tools 35.0.0, Java가 준비된 환경에서 실행합니다. 이 도구는 APK를 설치하거나 실행하지 않으며 개인키를 요구하지 않습니다.
 
 ```sh
-python verification/verify_apk.py --apk moa-0.9.2.apk --manifest verification/releases/v0.9.2.json --sdk "$ANDROID_HOME" --report apk-report.json
+python verification/verify_apk.py --apk moa-0.9.3.apk --manifest verification/releases/v0.9.3.json --sdk "$ANDROID_HOME" --report apk-report.json
 ```
 
 재현 빌드는 지정 source commit의 깨끗한 checkout에서 실행해야 합니다. 서명 블록 외의 차이를 숨기지 않습니다. 개인 빌드 로그나 추출한 임시 설정을 이슈·PR·검사 사이트에 올리지 마세요.

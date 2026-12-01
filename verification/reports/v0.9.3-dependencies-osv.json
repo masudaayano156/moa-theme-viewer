@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "checked_at_utc": "2026-12-01T00:52:59.483442+00:00",
+  "database": "OSV",
+  "endpoint": "https://api.osv.dev/v1/querybatch",
+  "inventory_sha256": "d3de58cc5979c797f7031f7f0a0aed318ea2f597740f5de9c97199902f9d07d1",
+  "packages_queried": 16,
+  "query_complete": true,
+  "result": "no_known_match",
+  "findings": [],
+  "transmitted_fields": [
+    "public Maven package name",
+    "public package version",
+    "OSV page token when needed"
+  ],
+  "scope": "Known OSV Maven advisories for resolved release-runtime inputs at this time. Database coverage varies; excludes JDK/SDK, OS, WebView, remote services and unknown vulnerabilities."
+}

@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "version": "0.9.3",
+  "apk_sha256": "e855046de77f6aa753b5931a0e0a4557bd203edb7ceb6762b99b44bdb5f5e58d",
+  "analysis_date_utc": "2026-12-01T01:02:35Z",
+  "observed_at_utc": "2026-12-01T01:05:15.018162+00:00",
+  "status": "completed",
+  "source": "VirusTotal public web report verified in the browser",
+  "url": "https://www.virustotal.com/gui/file/e855046de77f6aa753b5931a0e0a4557bd203edb7ceb6762b99b44bdb5f5e58d",
+  "malicious_detections": 0,
+  "undetected_engines": 66,
+  "unsupported_engines": 6,
+  "timeout_engines": 0,
+  "scope": "Snapshot for this exact signed APK. Six engines did not support the file type. Antivirus results are limited to the engines and time shown."
+}

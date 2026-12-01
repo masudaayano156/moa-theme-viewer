@@ -1,0 +1,360 @@
+{
+  "schema": 1,
+  "version": "0.9.3",
+  "repository": "masudaayano156/moa-theme-viewer",
+  "source_commit": "eff08dbe05437096a62a0b91655482b56c23c9ac",
+  "queried_state": "open",
+  "observed_at_utc": "2026-12-01T01:04:31.009113+00:00",
+  "query_page_size": 100,
+  "query_pages": 1,
+  "query_complete_for_open_list": true,
+  "reported_alert_count": 10,
+  "workflow_run": "https://github.com/masudaayano156/moa-theme-viewer/actions/runs/46548394135",
+  "workflow_result": "success",
+  "analysis_completed": true,
+  "alerts": [
+    {
+      "number": 12,
+      "rule_id": "java/user-controlled-bypass",
+      "severity": "error",
+      "security_severity": "high",
+      "state": "open",
+      "source_path": "app/src/main/java/app/moa/client/ImageContextMenu.java",
+      "start_line": 31,
+      "observed_commit": "eff08dbe05437096a62a0b91655482b56c23c9ac",
+      "url": "https://github.com/masudaayano156/moa-theme-viewer/security/code-scanning/12",
+      "ai_assisted_source_review": {
+        "function": "ImageContextMenu.readDocument",
+        "assessment": "The URL classifies documents for menu eligibility. It does not authenticate an account or grant an Android permission.",
+        "evidence": [
+          {
+            "source_path": "app/src/main/java/app/moa/client/UrlPolicy.java",
+            "start_line": 13,
+            "end_line": 20,
+            "fact": "The URI must use HTTPS, a dcinside.com host, an allowed port and no user information."
+          },
+          {
+            "source_path": "app/src/main/java/app/moa/client/ImageContextMenu.java",
+            "start_line": 29,
+            "end_line": 55,
+            "fact": "The method rejects authentication and editing routes and bounds URL length and decoded path processing."
+          },
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 475,
+            "end_line": 486,
+            "fact": "The handler checks document eligibility, a live WebView and an image hit before creating a selection."
+          },
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 542,
+            "end_line": 549,
+            "fact": "Selection identity, page, account and authentication generation are rechecked before use."
+          }
+        ],
+        "remaining_trust_boundaries": [
+          "Website routes, permitted image hosts and remote responses are external trust boundaries. Menu eligibility is a client-side decision."
+        ]
+      }
+    },
+    {
+      "number": 11,
+      "rule_id": "java/comparison-with-wider-type",
+      "severity": "warning",
+      "security_severity": "high",
+      "state": "open",
+      "source_path": "app/src/main/java/app/moa/client/MediaImageOps.java",
+      "start_line": 50,
+      "observed_commit": "eff08dbe05437096a62a0b91655482b56c23c9ac",
+      "url": "https://github.com/masudaayano156/moa-theme-viewer/security/code-scanning/11",
+      "ai_assisted_source_review": {
+        "function": "MediaImageOps.sampleSize",
+        "assessment": "Bounded dimensions and positive long arithmetic keep the sampling and pixel products in range for the supported inputs.",
+        "evidence": [
+          {
+            "source_path": "app/src/main/java/app/moa/client/MediaImageOps.java",
+            "start_line": 47,
+            "end_line": 52,
+            "fact": "Input dimensions are positive and capped at 100,000. The positive long sampling divisor doubles until both dimensions and the pixel budget fit."
+          },
+          {
+            "source_path": "app/src/main/java/app/moa/client/MediaImageOps.java",
+            "start_line": 65,
+            "end_line": 71,
+            "fact": "The decoder uses the calculated sampling factor and checks decoded dimensions and the widened pixel product afterwards."
+          }
+        ],
+        "remaining_trust_boundaries": [
+          "Malformed encodings still depend on the Android image decoder and content provider."
+        ]
+      }
+    },
+    {
+      "number": 10,
+      "rule_id": "java/comparison-with-wider-type",
+      "severity": "warning",
+      "security_severity": "high",
+      "state": "open",
+      "source_path": "app/src/main/java/app/moa/client/MediaImageOps.java",
+      "start_line": 50,
+      "observed_commit": "eff08dbe05437096a62a0b91655482b56c23c9ac",
+      "url": "https://github.com/masudaayano156/moa-theme-viewer/security/code-scanning/10",
+      "ai_assisted_source_review": {
+        "function": "MediaImageOps.sampleSize",
+        "assessment": "Bounded dimensions and positive long arithmetic keep the sampling and pixel products in range for the supported inputs.",
+        "evidence": [
+          {
+            "source_path": "app/src/main/java/app/moa/client/MediaImageOps.java",
+            "start_line": 47,
+            "end_line": 52,
+            "fact": "Input dimensions are positive and capped at 100,000. The positive long sampling divisor doubles until both dimensions and the pixel budget fit."
+          },
+          {
+            "source_path": "app/src/main/java/app/moa/client/MediaImageOps.java",
+            "start_line": 65,
+            "end_line": 71,
+            "fact": "The decoder uses the calculated sampling factor and checks decoded dimensions and the widened pixel product afterwards."
+          }
+        ],
+        "remaining_trust_boundaries": [
+          "Malformed encodings still depend on the Android image decoder and content provider."
+        ]
+      }
+    },
+    {
+      "number": 8,
+      "rule_id": "java/android/websettings-javascript-enabled",
+      "severity": "warning",
+      "security_severity": "high",
+      "state": "open",
+      "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+      "start_line": 452,
+      "observed_commit": "eff08dbe05437096a62a0b91655482b56c23c9ac",
+      "url": "https://github.com/masudaayano156/moa-theme-viewer/security/code-scanning/8",
+      "ai_assisted_source_review": {
+        "function": "BrowserController.configure",
+        "assessment": "The site and packaged UI scripts require JavaScript. The setting permits active content from the loaded site.",
+        "evidence": [
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 450,
+            "end_line": 469,
+            "fact": "File and content-URI access and mixed content are disabled. Safe Browsing is enabled."
+          },
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 563,
+            "end_line": 578,
+            "fact": "The native message listener restricts origins. Its handler checks the active WebView, top-level frame, origin, current route, challenge state and message length."
+          }
+        ],
+        "remaining_trust_boundaries": [
+          "The original website and its same-origin scripts can affect in-page state and WebView responses.",
+          "OS, WebView and site script security remain outside this configuration check."
+        ]
+      }
+    },
+    {
+      "number": 7,
+      "rule_id": "java/android/intent-redirection",
+      "severity": "error",
+      "security_severity": "high",
+      "state": "open",
+      "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+      "start_line": 1622,
+      "observed_commit": "eff08dbe05437096a62a0b91655482b56c23c9ac",
+      "url": "https://github.com/masudaayano156/moa-theme-viewer/security/code-scanning/7",
+      "ai_assisted_source_review": {
+        "function": "BrowserController.openExternal",
+        "assessment": "The parsed intent retains a selected external handler boundary. The app clears explicit components, selectors, flags, extras and clip data, rejects file/content/script/data schemes and requires confirmation.",
+        "evidence": [
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 1598,
+            "end_line": 1627,
+            "fact": "HTTP(S) uses a fresh browsable VIEW intent. The intent-scheme path strips dispatch state, validates the scheme, prompts the user and restricts the fallback to HTTPS."
+          }
+        ],
+        "remaining_trust_boundaries": [
+          "The installed target application handles accepted URIs after user confirmation. A link can still influence the chosen package and allowed external scheme."
+        ]
+      }
+    },
+    {
+      "number": 5,
+      "rule_id": "java/xss",
+      "severity": "error",
+      "security_severity": "high",
+      "state": "open",
+      "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+      "start_line": 2108,
+      "observed_commit": "eff08dbe05437096a62a0b91655482b56c23c9ac",
+      "url": "https://github.com/masudaayano156/moa-theme-viewer/security/code-scanning/5",
+      "ai_assisted_source_review": {
+        "function": "BrowserController.offerDraftRestore / restore",
+        "assessment": "The ordinary writer serializes an array as JSON. The restore callback embeds the stored array text into script and executes after a prompt and a current-context check.",
+        "evidence": [
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 2073,
+            "end_line": 2085,
+            "fact": "The writer obtains a JSONArray, serializes it with fields.toString() and commits it under the account/document key."
+          },
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 2091,
+            "end_line": 2112,
+            "fact": "Reads a document/account-scoped draft, checks array syntax and checks the current context again when restoring after user confirmation."
+          }
+        ],
+        "remaining_trust_boundaries": [
+          "The app process and its private preferences are trusted. JSONArray syntax validation alone does not establish safe source text after storage tampering.",
+          "The original website and its same-origin scripts can affect in-page state and WebView responses."
+        ]
+      }
+    },
+    {
+      "number": 4,
+      "rule_id": "java/xss",
+      "severity": "error",
+      "security_severity": "high",
+      "state": "open",
+      "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+      "start_line": 2099,
+      "observed_commit": "eff08dbe05437096a62a0b91655482b56c23c9ac",
+      "url": "https://github.com/masudaayano156/moa-theme-viewer/security/code-scanning/4",
+      "ai_assisted_source_review": {
+        "function": "BrowserController.offerDraftRestore / canRestore",
+        "assessment": "The eligibility probe embeds the stored array. Its normal producer serializes a parsed JSONArray, and the current document URL is JSON-quoted.",
+        "evidence": [
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 2073,
+            "end_line": 2085,
+            "fact": "The writer obtains a JSONArray, serializes it with fields.toString() and commits it under the account/document key."
+          },
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 2091,
+            "end_line": 2102,
+            "fact": "The probe checks the scoped key, array syntax, active document, generation and return value."
+          }
+        ],
+        "remaining_trust_boundaries": [
+          "The app process and its private preferences are trusted. JSONArray syntax validation alone does not establish safe source text after storage tampering.",
+          "The original website and its same-origin scripts can affect in-page state and WebView responses."
+        ]
+      }
+    },
+    {
+      "number": 3,
+      "rule_id": "java/xss",
+      "severity": "error",
+      "security_severity": "high",
+      "state": "open",
+      "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+      "start_line": 2068,
+      "observed_commit": "eff08dbe05437096a62a0b91655482b56c23c9ac",
+      "url": "https://github.com/masudaayano156/moa-theme-viewer/security/code-scanning/3",
+      "ai_assisted_source_review": {
+        "function": "BrowserController.snapshotDraft",
+        "assessment": "The capture expression quotes the dynamic URL, then parses returned page data before saving the array.",
+        "evidence": [
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 2049,
+            "end_line": 2078,
+            "fact": "Capture is limited to eligible current pages/accounts and uses a quoted context URL. The callback checks context and parses the returned object."
+          },
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 2073,
+            "end_line": 2085,
+            "fact": "The writer obtains a JSONArray, serializes it with fields.toString() and commits it under the account/document key."
+          }
+        ],
+        "remaining_trust_boundaries": [
+          "The original website and its same-origin scripts can affect in-page state and WebView responses.",
+          "The app process controls the private preference writer."
+        ]
+      }
+    },
+    {
+      "number": 2,
+      "rule_id": "java/xss",
+      "severity": "error",
+      "security_severity": "high",
+      "state": "open",
+      "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+      "start_line": 1978,
+      "observed_commit": "eff08dbe05437096a62a0b91655482b56c23c9ac",
+      "url": "https://github.com/masudaayano156/moa-theme-viewer/security/code-scanning/2",
+      "ai_assisted_source_review": {
+        "function": "BrowserController.guardNavigation",
+        "assessment": "The bundled draft script receives a JSON-quoted document URL. The response is parsed as a navigation-state value.",
+        "evidence": [
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 1970,
+            "end_line": 1988,
+            "fact": "A route and page-context guard wraps the call, with JSON quoting for the URL and parsing for the returned state."
+          },
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 2006,
+            "end_line": 2012,
+            "fact": "NavigationCheck verifies that its context remains current."
+          }
+        ],
+        "remaining_trust_boundaries": [
+          "The original website and its same-origin scripts can affect in-page state and WebView responses."
+        ]
+      }
+    },
+    {
+      "number": 1,
+      "rule_id": "java/xss",
+      "severity": "error",
+      "security_severity": "high",
+      "state": "open",
+      "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+      "start_line": 1306,
+      "observed_commit": "eff08dbe05437096a62a0b91655482b56c23c9ac",
+      "url": "https://github.com/masudaayano156/moa-theme-viewer/security/code-scanning/1",
+      "ai_assisted_source_review": {
+        "function": "BrowserController.copyPendingText",
+        "assessment": "The dynamic URL is JSON-quoted. The response is parsed and copied as plain clipboard text.",
+        "evidence": [
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 156,
+            "end_line": 168,
+            "fact": "Private preferences and the packaged draft asset are initialized in the app."
+          },
+          {
+            "source_path": "app/src/main/java/app/moa/client/BrowserController.java",
+            "start_line": 1303,
+            "end_line": 1317,
+            "fact": "A themable-page and current-context check surrounds JavaScript evaluation, JSON parsing and a plain-text clipboard write."
+          }
+        ],
+        "remaining_trust_boundaries": [
+          "The original website and its same-origin scripts can affect in-page state and WebView responses.",
+          "Clipboard access and visibility depend on the Android system."
+        ]
+      }
+    }
+  ],
+  "scope": "GitHub open-alert listing for the repository. The source workflow checked this release commit. Individual alerts retain the commit of their most recent observation.",
+  "ai_assisted_triage": {
+    "reviewed_at_utc": "2026-12-01T01:05:50.398540+00:00",
+    "reviewed_source_commit": "eff08dbe05437096a62a0b91655482b56c23c9ac",
+    "reviewed_alert_count": 10,
+    "github_alert_states_changed": false,
+    "security_certification": false,
+    "result": "Reviewed the current source paths for all listed open findings. The table documents input handling and remaining trust assumptions for each.",
+    "limitations": [
+      "Static review only. The public repository retains the reported open finding states."
+    ]
+  }
+}

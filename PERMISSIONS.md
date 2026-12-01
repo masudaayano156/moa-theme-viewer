@@ -1,6 +1,6 @@
 # 휴대폰 권한
 
-다음은 0.9.2 최종 APK 기준입니다. 0.9.0·0.9.1과 권한 범위는 같습니다. 소스의 명시적 선언은 `INTERNET`과 최대 API 28의 `WRITE_EXTERNAL_STORAGE` 2개이며, APK의 aapt 결과에서는 구형 Android의 암묵적 읽기 권한까지 3개를 확인했습니다. 최종 APK의 해시와 실제 권한은 [버전별 검사 결과](verification/README.md)에서 확인하세요.
+0.9.3 소스의 Manifest에는 `INTERNET`과 Android 8~9용 `WRITE_EXTERNAL_STORAGE`(최대 API 28)를 명시합니다. 최종 서명 APK에서 이 두 권한과 구형 Android의 암묵적 읽기 권한까지 총 3개를 확인했습니다. [0.9.3 권한 선언](https://github.com/masudaayano156/moa-theme-viewer/blob/eff08dbe05437096a62a0b91655482b56c23c9ac/app/src/main/AndroidManifest.xml) · [버전별 APK 검사 결과](verification/README.md)
 
 ## 사용자가 허용하는 권한
 
@@ -9,7 +9,7 @@
 | `WRITE_EXTERNAL_STORAGE` | Android 8~9, 최대 API 28 | 사용자가 선택한 이미지를 `Pictures/Moa`에 저장 | 갤러리 직접 저장을 사용할 수 없습니다. 읽기·글쓰기는 가능합니다. |
 | `READ_EXTERNAL_STORAGE` | Android 8~9, 최대 API 28 | 쓰기 권한에 따르는 구형 Android의 암묵적 호환 권한 | 구형 OS에서는 저장 권한 범위에 읽기까지 포함될 수 있습니다. 앱은 새 파일 저장에 사용하며 기존 사진 전체를 수집하지 않습니다. |
 
-Android 10 이상에서는 전체 사진 접근 권한 없이 앱이 만든 이미지만 MediaStore에 추가합니다. 사진·파일 첨부와 편집은 시스템 선택기에서 사용자가 고른 항목만 읽습니다.
+Android 10 이상에서는 전체 사진 접근 권한 없이 앱이 만든 이미지만 MediaStore에 추가합니다. 사진·파일 첨부와 편집은 시스템 선택기에서 사용자가 고른 항목을 읽습니다. 0.9.3은 Android 13 이상에서 여러 장을 받는 이미지 첨부란에 시스템 사진 선택기를 제공합니다.
 
 ## 별도 허용 창이 없는 권한
 

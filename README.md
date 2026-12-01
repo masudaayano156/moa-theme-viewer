@@ -1,22 +1,18 @@
 # 모아 — 커뮤니티 테마 뷰어
 
-**[Android APK 다운로드 · 0.9.2 미리보기](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.2/moa-0.9.2.apk)** · [릴리스와 체크섬](https://github.com/masudaayano156/moa-theme-viewer/releases/tag/v0.9.2)
-
-**버전별 변경점:** [전체 변경 이력](CHANGELOG.md) · [0.9.1](https://github.com/masudaayano156/moa-theme-viewer/releases/tag/v0.9.1) · [0.9.2](https://github.com/masudaayano156/moa-theme-viewer/releases/tag/v0.9.2)
+**[모아 0.9.3 미리보기 APK 다운로드](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.3/moa-0.9.3.apk)** · [릴리스와 체크섬](https://github.com/masudaayano156/moa-theme-viewer/releases/tag/v0.9.3) · [버전별 변경 이력](CHANGELOG.md)
 
 Android 8.0 이상. 기존 0.3.2 이상은 삭제하지 않고 업데이트 설치할 수 있습니다. 이름·테마·아이콘은 유지합니다.
 
 연결한 웹 커뮤니티의 화면 배치를 선택한 스타일로 바꾸는 비공식 Android 앱입니다. 연결 서비스는 디시인사이드이며, 원본 글·댓글·작성 기능을 이용합니다. 디시인사이드 및 화면 구성에 참고한 서비스의 공식 앱이나 제휴 앱이 아닙니다.
 
-**0.9.2 변경:** 로그인·분할 화면·페이지 이동과 오류 재시도, 초안과 문구 삽입, 여러 화면의 알림 읽음·삭제·중복 처리, 작성자·광고 영역 갱신, 이미지 저장 취소를 수정했습니다. 두 차례 점검에서 재현한 17개 문제 묶음과 Android lint 41개 경고를 정리했습니다. 백그라운드 푸시와 Firebase는 계속 사용하지 않습니다. 기존 이름·아이콘·테마·계정 설정과 권한 범위는 유지합니다.
+**0.9.3에서 달라진 점** · 글과 댓글에 사람 확인이 필요하면 입력 내용을 유지한 채 확인하고 **등록**을 다시 누를 수 있습니다. 사진 여러 장 선택·편집과 원본 덮어쓰기 방지를 개선했습니다. 본문 링크에 다음 줄 문장이 붙던 문제와 분할 화면에서 댓글 위치를 잃던 문제도 수정했습니다. [전체 변경 이력](CHANGELOG.md)
 
-**설치 전 확인:** [검증 방법](VERIFY.md) · [권한과 용도](PERMISSIONS.md) · [검사 결과](verification/README.md) · [개인정보 안내](PRIVACY.md) · [보안 신고](SECURITY.md)
+설치 전에는 내려받은 APK의 SHA-256과 서명 인증서를 확인할 수 있습니다. [설치 파일 확인 방법](VERIFY.md) · [0.9.3 검사 기록](verification/README.md) · [권한과 용도](PERMISSIONS.md) · [개인정보 안내](PRIVACY.md) · [보안 신고](SECURITY.md)
 
-0.9.2 최종 APK의 [VirusTotal 검사](https://www.virustotal.com/gui/file/c94caefea5c9f807008b648704121ea0340d94b8b6a627e310dad711f96c8971)는 **탐지 0, 62개 엔진 미탐지, 8개 형식 미지원, 5개 시간 초과**입니다(2026-10-25 21:11:08 KST). [검사 시점 기록](verification/reports/v0.9.2-virustotal.json)을 함께 공개합니다. 미지원·시간 초과는 미탐지 판정에 포함하지 않으며 무악성 인증이 아닙니다.
+APK SHA-256은 `e855046de77f6aa753b5931a0e0a4557bd203edb7ceb6762b99b44bdb5f5e58d`입니다.
 
-**AI 보안 검토용:** [0.9.2 소스·권한·검사 결과를 모은 텍스트 파일 하나](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.2/moa-0.9.2-ai-security-review.txt)를 AI에 첨부해 검토를 요청할 수 있습니다(약 1.03MB, UTF-8). 앱 소스 68개와 평문 Manifest·실제 권한·검사 결과·CodeQL 경고 10건의 검토 근거를 포함합니다. [자료 해시·내용 일치 검사](verification/reports/v0.9.2-ai-review.json)도 공개합니다. 앱 설치에는 APK만 필요합니다.
-
-배포 APK의 SHA-256·서명 인증서와 실제 검사 범위를 구분해 제공합니다. 이전 버전의 백신 결과를 새 APK의 검사 결과로 표시하지 않습니다. 키·사용자 자료는 공개하지 않습니다.
+VirusTotal에서 이 APK를 검사했습니다. 2026-12-01 10:02:35 KST 기준으로 악성 탐지 0개, 미탐지 66개, 파일 형식 미지원 6개, 시간 초과 0개입니다. 미지원 엔진 6개는 이 APK를 판정하지 못했습니다. [VirusTotal 원본](https://www.virustotal.com/gui/file/e855046de77f6aa753b5931a0e0a4557bd203edb7ceb6762b99b44bdb5f5e58d) · [검사 시점 기록](verification/reports/v0.9.3-virustotal.json)
 
 ## 기능
 
