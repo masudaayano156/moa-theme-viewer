@@ -166,7 +166,7 @@ public final class BrowserController {
             favoritesScript = readAsset("web/account-favorites.js");
             draftScript = readAsset("web/drafts.js");
             cleanupScript = readAsset("web/page-cleanup.js") + ";\n" + readAsset("web/reading-links.js")
-                    + ";\n" + readAsset("web/verification-submit.js");
+                    + ";\n" + readAsset("web/verification-submit.js") + ";\n" + readAsset("web/comment-status.js");
             communityScript = readAsset("web/community-tools.js");
             commentNotificationScript = readAsset("web/comment-notifications.js");
             notificationHistoryScript = readAsset("web/notification-history.js");
@@ -995,13 +995,20 @@ public final class BrowserController {
         }
         SiteDialog request = new SiteDialog(owner, result);
         AlertDialog.Builder builder = new AlertDialog.Builder(activity).setTitle(confirmation ? "사이트 확인" : "사이트 안내")
-            .setMessage(message).setPositiveButton("확인", (dialog, which) -> request.finish(true))
+            .setMessage(message).setPositiveButton("확인", null)
             .setOnCancelListener(dialog -> request.finish(false));
-        if (confirmation) builder.setNegativeButton("취소", (dialog, which) -> request.finish(false));
+        if (confirmation) builder.setNegativeButton("취소", null);
         request.dialog = builder.create();
+        if (confirmation) request.dialog.setCanceledOnTouchOutside(false);
         request.dialog.setOnDismissListener(dialog -> request.finish(false));
         siteDialogs.put(owner, request);
-        try { request.dialog.show(); }
+        try {
+            request.dialog.show();
+            // Resolve the site's pending decision in the button click itself. The
+            // platform's default button listener queues the callback and dismissal.
+            request.dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> request.finish(true));
+            if (confirmation) request.dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> request.finish(false));
+        }
         catch (RuntimeException unavailableWindow) { request.finish(false); }
         return true;
     }

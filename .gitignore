@@ -199,3 +199,15 @@
 !/verification/reports/v0.9.3-ci.json
 !/verification/reports/v0.9.3-codeql.json
 !/verification/reports/v0.9.3-ai-review.json
+!/app/src/main/assets/web/comment-status.js
+!/verification/releases/v0.9.4.json
+!/verification/reports/v0.9.4-apk.json
+!/verification/reports/v0.9.4-rebuild.json
+!/verification/reports/v0.9.4-review.json
+!/verification/reports/v0.9.4-secret-exclusion.json
+!/verification/reports/v0.9.4-virustotal.json
+!/verification/reports/v0.9.4-dependencies.cdx.json
+!/verification/reports/v0.9.4-dependencies-osv.json
+!/verification/reports/v0.9.4-ci.json
+!/verification/reports/v0.9.4-codeql.json
+!/verification/reports/v0.9.4-ai-review.json

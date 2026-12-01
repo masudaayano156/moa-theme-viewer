@@ -6,6 +6,7 @@
   window.__moaVerificationSubmit = true;
   var slotSelector = '#dc-turnstile,.dc-ts-slot';
   var notice = null;
+  var noticeTimer;
 
   function isRegistration(form) {
     if (!form || form.tagName !== 'FORM' || form.closest('#textbox,.thum-txtin,[contenteditable="true"]')) return false;
@@ -38,45 +39,51 @@
     return outer && !outer.closest('form,[contenteditable="true"]') ? outer : null;
   }
 
-  function ready(slot) {
+  function visibleCheck(form) {
+    var slot = slotFor(form);
     var state = window.dcTs;
-    if (!state || state.host !== slot || state.id == null ||
-        /^(?:interactive|pending|expired|error)$/.test(state.state) || !window.turnstile) return false;
-    try { return !!window.turnstile.getResponse(state.id); } catch (_) { return false; }
+    if (!slot || !state || state.host !== slot || state.id == null || state.state !== 'interactive') return null;
+    // Only guide a tap when there is a rendered control to interact with.
+    // The site owns initialization, invisible checks, and all server validation.
+    var frames = slot.querySelectorAll('iframe');
+    for (var i = 0; i < frames.length; i++) {
+      var frame = frames[i];
+      var rect = frame.getBoundingClientRect();
+      if (rect.width < 16 || rect.height < 16) continue;
+      var element = frame;
+      while (element && element.nodeType === 1) {
+        var style = getComputedStyle(element);
+        if (style.opacity === '0' || style.visibility !== 'visible' || style.pointerEvents === 'none' ||
+            element.hidden || element.hasAttribute('inert')) break;
+        element = element.parentElement;
+      }
+      if (!element) return frame;
+    }
+    return null;
+  }
+
+  function clearNotice() {
+    clearTimeout(noticeTimer);
+    if (notice) notice.remove();
+    notice = null;
   }
 
   function onRegister(event) {
     var form = event.type === 'submit' ? event.target : registrationForClick(event.target);
     if (!isRegistration(form)) return;
-    var slot = slotFor(form);
-    if (!slot) return;
-    if (ready(slot)) {
-      if (notice) notice.remove();
-      return;
-    }
+    clearNotice();
+    var frame = visibleCheck(form);
+    if (!frame) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-
-    // These are the same display helpers the site uses on editor focus.
-    // Do not queue submission: the user completes the widget and presses register again.
-    try {
-      if (typeof window.dcTsLoad === 'function') window.dcTsLoad();
-      if (typeof window.dcTsUse === 'function') window.dcTsUse(form);
-    } catch (_) { /* A slow or unavailable provider must not release submission. */ }
-    if (!notice) {
-      notice = document.createElement('p');
-      notice.setAttribute('data-moa-verification-notice', '');
-      notice.setAttribute('role', 'status');
-      notice.style.cssText = 'margin:6px 0;padding:6px 8px;color:var(--moa-ink,inherit);font-size:14px;line-height:1.5';
-    }
-    // The site clones .comment-write when it opens a reply or edit form.
-    // Keep our one status message outside that subtree.
-    var anchor = slot.closest('.comment-write') || slot;
-    if (anchor.nextElementSibling !== notice) anchor.insertAdjacentElement('afterend', notice);
-    notice.textContent = window.dcTs && (window.dcTs.state === 'error' || window.dcTs.err === 'script_error')
-      ? '사람 확인을 불러오지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요.'
-      : '사람 확인을 마친 뒤 등록을 다시 눌러 주세요.';
-    (slot.getBoundingClientRect().height ? slot : notice).scrollIntoView({block:'center'});
+    notice = document.createElement('p');
+    notice.setAttribute('data-moa-verification-notice', '');
+    notice.setAttribute('role', 'status');
+    notice.style.cssText = 'margin:6px 0;padding:6px 8px;color:var(--moa-ink,inherit);font-size:14px;line-height:1.5';
+    notice.textContent = '사람 확인을 마친 뒤 등록을 다시 눌러 주세요.';
+    (form.closest('.comment-write') || form).insertAdjacentElement('afterend', notice);
+    noticeTimer = setTimeout(clearNotice, 5000);
+    frame.scrollIntoView({block:'center'});
   }
 
   window.addEventListener('click', onRegister, true);
