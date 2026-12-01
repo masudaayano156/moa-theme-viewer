@@ -26,7 +26,7 @@ APK SHA-256은 `b20522b7832fe5016100f8e36e81d2cec1df6d0e4d4866e1d343f34d096a1e81
 
 GitHub에서도 배포 APK를 다시 내려받아 검증했습니다. [실행 기록](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/46557989584)
 
-
+[AI 검토용 텍스트 다운로드](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.4/moa-0.9.4-ai-security-review.txt) · [검토 파일 해시](reports/v0.9.4-ai-review.json)
 
 ## 0.9.3 검사 결과
 
