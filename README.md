@@ -12,6 +12,8 @@ APK SHA-256은 `b20522b7832fe5016100f8e36e81d2cec1df6d0e4d4866e1d343f34d096a1e81
 
 VirusTotal 검사 결과는 2026-12-01 10:58:33 KST 기준 악성 탐지 0개, 미탐지 66개, 형식 미지원 6개, 시간 초과 0개입니다. [VirusTotal 원본](https://www.virustotal.com/gui/file/b20522b7832fe5016100f8e36e81d2cec1df6d0e4d4866e1d343f34d096a1e81) · [검증 자료](verification/README.md)
 
+GitHub에서도 배포 APK를 다시 내려받아 검증했습니다. [실행 기록](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/46557989584)
+
 ## 기능
 
 - 메일함(Gmail 참고)·X·인스타그램·엑셀·네이버 카페·E-book·매거진 스타일. 표시 이름을 바꿔도 기존 테마 설정과 저장한 페이지는 유지됩니다.
