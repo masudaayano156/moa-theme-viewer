@@ -34,6 +34,8 @@ Android 8.0 이상 · 버전 코드 24. 배포용 소스는 `eff08dbe05437096a62
 
 [0.9.3 AI 보안 검토용 텍스트](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.3/moa-0.9.3-ai-security-review.txt)는 소스와 검사 근거를 고정한 UTF-8 파일입니다. APK에서 읽은 Manifest·실제 권한, VirusTotal·재빌드·CodeQL 경고의 근거를 포함합니다. 제3자 라이브러리의 전체 소스와 DEX 전체 역컴파일은 자료 범위 밖입니다.
 
+0.9.3 AI 검토 자료는 1,060,120바이트의 UTF-8 텍스트이며 109개 구역으로 구성됩니다. SHA-256은 `cf0f1fe62feca02fb7ac37c31c8246fd423daeba81491eae892ab833adfed953`입니다. [자료의 소스·APK·해시 대조 기록](reports/v0.9.3-ai-review.json)
+
 ## 이전 0.9.2 검사 결과
 
 로그인·분할 화면·페이지 이동·초안·알림함·화면 갱신·이미지 저장에서 재현한 문제 묶음 17개를 수정했습니다. Android lint 경고 41개를 코드·리소스 수정 37개와 확인한 오탐의 좁은 예외 4개로 정리했습니다. Firebase·백그라운드 푸시·새 알림 권한은 추가하지 않았습니다.

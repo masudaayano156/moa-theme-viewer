@@ -16,7 +16,7 @@ VirusTotal에서 이 APK를 검사했습니다. 2026-12-01 10:02:35 KST 기준�
 
 GitHub가 배포 APK를 다시 내려받아 해시·서명과 재빌드한 ZIP 항목 98개의 내용을 확인했습니다. [GitHub APK 재검증](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/46550737498)
 
-[0.9.3 AI 보안 검토용 텍스트](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.3/moa-0.9.3-ai-security-review.txt)는 이 APK의 공개 소스, APK에서 읽은 평문 Manifest·권한, VirusTotal·재빌드·CodeQL 결과를 함께 검토하는 UTF-8 파일입니다. 설치에는 APK만 필요합니다.
+사용하는 AI에 검토용 텍스트 파일 하나를 첨부하면 앱 소스 71개, APK에서 읽은 평문 Manifest와 권한, VirusTotal·재빌드·CodeQL 검사 결과를 함께 검토할 수 있습니다. 설치할 때는 APK만 받으면 됩니다. [AI 검토 자료 다운로드 · 1.06 MB](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.3/moa-0.9.3-ai-security-review.txt) · [검토 파일 해시](verification/reports/v0.9.3-ai-review.json)
 
 ## 기능
 
