@@ -24,7 +24,7 @@ APK SHA-256은 `438cae61eb89a91e2c35fb29c20024d1eb8109f28d1e90777b49be58ea9fa991
 | GitHub 코드 검사 | 열린 CodeQL 경고 15건. [경고별 검토와 한계](codeql-review.md) · [검사 기록](reports/v0.9.5-codeql.json) |
 | 개인정보·비밀정보 | [검사 범위와 결과](reports/v0.9.5-secret-exclusion.json) |
 
-
+GitHub에서도 배포 APK를 다시 내려받아 검증했습니다. [실행 기록](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/47108335571)
 
 
 
