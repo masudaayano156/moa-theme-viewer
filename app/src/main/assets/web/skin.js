@@ -71,12 +71,12 @@
   function pageType() {
     if (location.protocol !== 'https:' || location.hostname !== 'm.dcinside.com') return null;
     if (/^\/search(?:\/(?:search_main|gall_name|gall_content|movie))?\/?$/.test(location.pathname)) return 'search';
-    if (/^\/(?:board|mini|person)\/[a-zA-Z0-9_]+(?:\/\d+)?\/?$/.test(location.pathname)) {
-      return /\/\d+\/?$/.test(location.pathname) ? 'view' : 'list';
-    }
-    if (/^\/write\/[a-zA-Z0-9_]+(?:\/(?:modify\/)?\d+)?\/?$/.test(location.pathname)) return 'write';
-    if (/^\/modify\/[a-zA-Z0-9_]+(?:\/\d+)?\/?$/.test(location.pathname)) return 'write';
-    return null;
+    var board = /^\/(?:board|mini|person)\/[a-zA-Z0-9_]+(?:\/(\d+))?\/?$/.exec(location.pathname);
+    var writer = /^\/(?:(?:mini|person)\/)?(?:write|modify)\/[a-zA-Z0-9_]+(?:\/(?:modify\/)?\d+)?\/?$/.test(location.pathname);
+    // /mini/write/123 can also be article 123 in a gallery named "write".
+    if (writer && (!board || (!document.querySelector('.gallview-tit-box') && document.querySelector('#writeForm #textbox')))) return 'write';
+    if (!board) return null;
+    return board[1] ? 'view' : 'list';
   }
 
   function setAttribute(node, name, value) {
@@ -335,27 +335,35 @@
     var info = original.querySelector('.ginfo');
     var parts = info ? Array.from(info.children) : [];
     var writer = readAuthor(original,info,parts);
-    var date = parts.map(words).find(entryDate) || '';
-    var category = parts.length && !(writer.node && parts[0].contains(writer.node)) ? words(parts[0]) : '';
-    if (/^(조회|추천)|^\d/.test(category)) category = '';
-    var count = function (prefix) {
-      var part = parts.map(words).find(function (value) { return value.startsWith(prefix); });
-      if (!part) return null;
-      var match = part.slice(prefix.length).match(/[\d,.]+(?:[만천])?/);
-      return match ? match[0] : null;
+    var writerIndex = parts.findIndex(function (part) { return writer.node && part.contains(writer.node); });
+    var metadata = parts.map(words);
+    // The source puts the date and counters after the writer. Gallery heads
+    // and nicknames can themselves be dates, numbers, or begin with "추천".
+    var details = metadata.slice(writerIndex + 1);
+    var dateIndex = details.map(entryDate).lastIndexOf(true);
+    var date = dateIndex >= 0 ? details[dateIndex] : '';
+    var counters = details.slice(dateIndex + 1);
+    var category = '';
+    if (writerIndex > 0 || (writerIndex < 0 && dateIndex > 0)) category = metadata[0];
+    else if (writerIndex < 0 && metadata.length && dateIndex < 0 &&
+        !/^(?:조회|추천)(?:수)?\s*[\d,.]+[만천]?$/.test(metadata[0])) category = metadata[0];
+    var count = function (pattern) {
+      var value = counters.find(function (part) { return pattern.test(part); });
+      return value ? pattern.exec(value)[1] : null;
     };
     var imageSource = original.querySelector('img[data-src],.thumb img,.thum img,.thum-img img,.thumbnail img');
     var imageUrl = '';
-    if (imageSource) {
+    var address = imageSource && ((imageSource.getAttribute('data-src') || '').trim() || (imageSource.getAttribute('src') || '').trim());
+    if (address) {
       try {
-        var parsed = new URL(imageSource.getAttribute('data-src') || imageSource.getAttribute('src'), location.href);
+        var parsed = new URL(address, imageSource.baseURI);
         if (parsed.protocol === 'https:') imageUrl = parsed.href;
       } catch (_) { }
     }
     var commentLink = original.querySelector('a.rt');
     var comments = words(commentLink && commentLink.querySelector('.ct'));
     return {original:original,titleLink:titleLink,title:words(titleNode),author:writer.name,authorNode:writer.node,authorTarget:writer.target,authorMarkers:writer.markers,date:date,category:category,
-      views:count('조회'),recommend:count('추천'),commentLink:commentLink,comments:comments,
+      views:count(/^조회(?:수)?\s*([\d,.]+[만천]?)$/),recommend:count(/^추천(?:수)?\s*([\d,.]+[만천]?)$/),commentLink:commentLink,comments:comments,
       imageSource:imageSource,imageUrl:imageUrl,imageAlt:imageSource ? imageSource.alt : '',index:index};
   }
 
@@ -394,7 +402,7 @@
       return append(entryRoot('moa-mail-message',d),p.avatar,main,p.comments);
     },
     post: function (d,p) {
-      var main = append(region('moa-entry-main'),p.header,p.title,p.media,append(region('moa-entry-actions'),p.comments,p.recommend,p.views));
+      var main = append(region('moa-entry-main'),p.header,d.category ? p.category : null,p.title,p.media,append(region('moa-entry-actions'),p.comments,p.recommend,p.views));
       return append(entryRoot('moa-post-entry',d),p.avatar,main);
     },
     photogram: function (d,p) {
@@ -440,8 +448,8 @@
         if (selected !== cell) selected.removeAttribute('data-moa-cell-selected');
       });
     });
-    if (cell.getAttribute('data-moa-cell-selected') !== 'true') cell.setAttribute('data-moa-cell-selected','true');
-    text(sheetFormula.querySelector('.moa-sheet-address'),cell.getAttribute('data-moa-cell'));
+    if (cell && cell.getAttribute('data-moa-cell-selected') !== 'true') cell.setAttribute('data-moa-cell-selected','true');
+    text(sheetFormula.querySelector('.moa-sheet-address'),cell ? cell.getAttribute('data-moa-cell') : '');
     text(sheetFormula.querySelector('.moa-sheet-value'),value);
   }
 
@@ -457,9 +465,11 @@
       var address = (wide ? 'B' : 'A') + cell.getAttribute('data-moa-sheet-row');
       if (cell.getAttribute('data-moa-cell') !== address) cell.setAttribute('data-moa-cell',address);
     });
-    var selected = document.querySelector('.moa-sheet-title-cell[data-moa-cell-selected="true"]') ||
-      document.querySelector('.moa-sheet-title-cell');
-    if (selected) selectSheetCell(selected,words(selected.querySelector('.moa-entry-title')));
+    var selected = document.querySelector('.moa-sheet-title-cell[data-moa-cell-selected="true"]');
+    if (!selected || !selected.getClientRects().length) {
+      selected = Array.from(document.querySelectorAll('.moa-sheet-title-cell')).find(function (cell) { return cell.getClientRects().length; });
+    }
+    selectSheetCell(selected, selected ? words(selected.querySelector('.moa-entry-title')) : '');
     syncSheetScroll(sheetHeader.scrollLeft);
   }
 
@@ -490,7 +500,10 @@
         data.titleLink.getAttribute('href'),data.commentLink && data.commentLink.getAttribute('href')]);
       if (previous && previous.signature === signature && previous.original === data.original
           && previous.titleLink === data.titleLink && previous.commentLink === data.commentLink && previous.authorNode === data.authorNode
-          && previous.authorTarget === data.authorTarget) return;
+          && previous.authorTarget === data.authorTarget) {
+        if (previous.entry.parentNode !== row) row.appendChild(previous.entry);
+        return;
+      }
       var wasSelected = previous && previous.entry.querySelector('[data-moa-cell-selected="true"]');
       var previousScroll = row.scrollLeft;
       if (previous) restoreRow(row,previous);
@@ -622,7 +635,10 @@
     if (recommendation) setAttribute(recommendation,'data-moa-empty',String(!words(recommendation.querySelector('.lt'))));
     if (window.MoaDetailLayout) window.MoaDetailLayout.apply(Object.assign({},current,{pageType:type}));
     var list = document.querySelector('.gall-detail-lst');
-    if (!list) return;
+    if (!list) {
+      if (sheetFormula) selectSheetCell(null, '');
+      return;
+    }
     if (!listHeading || !listHeading.isConnected) {
       listHeading = own(node('div', 'moa-list-heading'));
       list.parentNode.insertBefore(listHeading, list);
@@ -679,7 +695,7 @@
     });
     // Public writer metadata may be hidden or restored without replacing its
     // node. Re-read those source visibility changes before projecting a name.
-    observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class','id','style','hidden','aria-hidden','disabled','aria-disabled','src','data-src','href','alt','data-moa-cleanup-active','data-moa-cleanup-hidden'] });
+    observer.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class','id','style','hidden','aria-hidden','disabled','aria-disabled','src','data-src','href','alt','data-moa-cleanup-active','data-moa-cleanup-hidden','data-moa-community-blocked'] });
   }
 
   function suppressSourceDarkMode() {

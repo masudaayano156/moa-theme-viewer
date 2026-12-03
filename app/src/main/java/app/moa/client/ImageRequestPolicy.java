@@ -35,6 +35,7 @@ public final class ImageRequestPolicy {
     static boolean isReadDocument(String value) {
         URI url = parse(value);
         if (!https(url) || !"m.dcinside.com".equalsIgnoreCase(url.getHost()) || url.getRawPath() == null ||
+                UrlPolicy.isMobileEditorPath(url.getRawPath()) ||
                 !url.getRawPath().matches("/(?:board|mini|person)/[A-Za-z0-9_]+(?:/[1-9][0-9]*)?/?")) return false;
         String query = url.getRawQuery();
         if (query != null) for (String part : query.split("&")) {

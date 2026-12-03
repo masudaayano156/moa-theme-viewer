@@ -117,6 +117,7 @@ public final class BrowserController {
     private int lastDraftPromptGeneration = -1;
     private AlertDialog draftDialog;
     private long draftRestoreProbeGeneration;
+    private long draftCaptureSequence, lastAppliedDraftCapture;
     private AlertDialog imageMenu;
     private ImageSelection imageSelection;
     private ImageSelection permissionImageSelection, grantedImageSelection;
@@ -256,15 +257,26 @@ public final class BrowserController {
         favoritesWeb.setVisibility(View.INVISIBLE);
         container.addView(favoritesWeb, new FrameLayout.LayoutParams(1,1));
         favoritesWeb.setWebViewClient(new WebViewClient() {
+            private String documentUrl = "https://m.dcinside.com/aside";
+
+            @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                documentUrl = url;
+            }
+
+            private boolean isLookupDocument(String url) {
+                return url != null && presentationUrl(url).equals(presentationUrl(documentUrl));
+            }
+
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return request.isForMainFrame() && !UrlPolicy.isDcHttps(request.getUrl().toString());
             }
             @Override public void onPageFinished(WebView view, String url) {
-                if (generation != favoritesGeneration || destroyed) return;
-                if (!"https://m.dcinside.com/aside".equals(url)) {
+                if (generation != favoritesGeneration || destroyed || !isLookupDocument(url)) return;
+                if (!isFavoritesPage(url)) {
                     favoritesGeneration++;
                     updateDraftOwner("");
-                    listener.onAccountFavorites("signedOut", Collections.emptyList()); return;
+                    listener.onAccountFavorites(UrlPolicy.isAuthenticationPage(url) ? "signedOut" : "error", Collections.emptyList());
+                    return;
                 }
                 view.evaluateJavascript(favoritesScript + ";" + favoriteReadScript("begin"),
                     result -> readFavoriteResult(result, generation, 0));
@@ -276,14 +288,14 @@ public final class BrowserController {
                 listener.onAccountFavorites("error", Collections.emptyList());
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) failLookup();
+                if (request.isForMainFrame() && isLookupDocument(request.getUrl().toString())) failLookup();
             }
             @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
-                if (request.isForMainFrame()) failLookup();
+                if (request.isForMainFrame() && isLookupDocument(request.getUrl().toString())) failLookup();
             }
             @Override public void onReceivedSslError(WebView view, SslErrorHandler errorHandler, SslError error) {
                 errorHandler.cancel();
-                failLookup();
+                if (error != null && isLookupDocument(error.getUrl())) failLookup();
             }
             @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
                 container.removeView(view); view.destroy();
@@ -465,8 +477,9 @@ public final class BrowserController {
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
         cookies.setAcceptThirdPartyCookies(target, false);
-        target.setWebViewClient(new Client());
-        target.setWebChromeClient(new Chrome(target));
+        Client client = new Client(target == web ? null : target);
+        target.setWebViewClient(client);
+        target.setWebChromeClient(new Chrome(target, client));
         target.setDownloadListener((url, userAgent, disposition, mime, size) -> requestDownload(target, url, userAgent, disposition, mime));
         target.setOnLongClickListener(ignored -> imageLongPress(target));
         if (target == web) installLocalActions(target);
@@ -479,6 +492,9 @@ public final class BrowserController {
         WebView.HitTestResult hit = source.getHitTestResult();
         if (hit == null || hit.getType() != WebView.HitTestResult.IMAGE_TYPE
                 && hit.getType() != WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) return false;
+        // A fragment or pushState change can invalidate a delayed image reference
+        // without a full onPageStarted event. Allow a new selection on the current page.
+        if (imageSelection != null && !imageSelection.currentDocument()) cancelImageSelection();
         if (savePickerOutstanding || imageSelection != null || imageMenu != null || imagePermissionAwaitingSystem) return true;
         ImageSelection selected = new ImageSelection(source, ++imageSelectionGeneration);
         imageSelection = selected;
@@ -612,7 +628,15 @@ public final class BrowserController {
     }
 
     private final class Client extends WebViewClient {
+        private final WebView popupOwner;
+        private final AdRequestPolicy popupAds;
         private String pendingDocumentUrl;
+        private String headFilterLocation = "";
+
+        Client(WebView popupOwner) {
+            this.popupOwner = popupOwner;
+            popupAds = popupOwner == null ? null : new AdRequestPolicy();
+        }
 
         private boolean matchesActiveDocument(WebView view, String url) {
             String active = pendingDocumentUrl == null ? (view == web ? getUrl() : view.getUrl()) : pendingDocumentUrl;
@@ -620,7 +644,8 @@ public final class BrowserController {
         }
 
         @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-            if (view != web || destroyed || request.isForMainFrame() || !"GET".equals(request.getMethod())) return null;
+            if (destroyed || request.isForMainFrame() || !"GET".equals(request.getMethod())) return null;
+            if (view != web) return popupAds != null && view == popupOwner ? popupAds.intercept(request.getUrl().toString()) : null;
             android.webkit.WebResourceResponse ad = adPolicy.intercept(request.getUrl().toString());
             if (ad != null) return ad;
             return imagePolicy.intercept(request.getUrl().toString());
@@ -632,7 +657,14 @@ public final class BrowserController {
             String mobile = UrlPolicy.mobileReadingUrl(url);
             if (mobile != null && view != web && UrlPolicy.isSearchPage(getUrl())) {
                 Dialog popup = popups.get(view);
-                handler.post(() -> { if (!isLive(view)) return; if (popup != null) popup.dismiss(); openInternal(mobile); });
+                PageContext search = new PageContext();
+                int intent = navigationIntentGeneration, foreground = foregroundGeneration;
+                handler.post(() -> {
+                    if (!isLive(view)) return;
+                    if (popup != null) popup.dismiss();
+                    if (search.isCurrent() && search.url.equals(getUrl()) &&
+                            intent == navigationIntentGeneration && foreground == foregroundGeneration) open(mobile);
+                });
                 return true;
             }
             if (mobile != null && view == web && !mobile.equals(url)) {
@@ -657,6 +689,7 @@ public final class BrowserController {
             if (!isLive(view)) return;
             // getUrl may still identify the previously committed document here.
             pendingDocumentUrl = url;
+            headFilterLocation = "";
             cancelPageRequests(view);
             challengeDocuments.remove(view);
             if (view == web) {
@@ -688,7 +721,10 @@ public final class BrowserController {
                 }
                 listener.onAccountFavorites("loading", Collections.emptyList());
             }
-            if (view != web) return;
+            if (view != web) {
+                if (view == popupOwner) popupAds.update(url);
+                return;
+            }
             imagePolicy.update(CommunityOptions.imageMode(activity),url);
             adPolicy.update(url);
             if (!isFavoritesPage(url) && !UrlPolicy.isAuthenticationPage(url)) openFavoritesPending = false;
@@ -720,6 +756,7 @@ public final class BrowserController {
             if (view != web) {
                 if (challengeDocuments.contains(view)) return;
                 if (UrlPolicy.canTheme(url) && !cleanupScript.isEmpty()) view.evaluateJavascript(cleanupScript, null);
+                applyPopupHeadFilter(view, url);
                 if (!UrlPolicy.isAuthenticationPage(url)) settleAuthentication(view);
                 return;
             }
@@ -767,7 +804,17 @@ public final class BrowserController {
             }
         }
         @Override public void doUpdateVisitedHistory(WebView view, String url, boolean reload) {
-            if (view == web) listener.onPageState(view.getTitle(), url, loading);
+            if (!isLive(view)) return;
+            // pushState and back/forward can change galleries without loading a new document.
+            String location = presentationUrl(url);
+            if (!location.equals(headFilterLocation)) {
+                headFilterLocation = location;
+                if (view == web && !peerPageStale && !peerIdentityWaiting && !isShowingChallenge() && UrlPolicy.canTheme(url)) {
+                    web.evaluateJavascript(onCurrentRoute(url, communitySource(url)), null);
+                } else if (view == popupOwner) applyPopupHeadFilter(view, url);
+            }
+            if (view == web && (pendingDocumentUrl == null || matchesActiveDocument(view, url)))
+                listener.onPageState(view.getTitle(), url, loading);
         }
         @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
             if (request.isForMainFrame()) reportDocumentFailure(view, request.getUrl().toString(),
@@ -860,9 +907,11 @@ public final class BrowserController {
 
     private final class Chrome extends WebChromeClient {
         private final WebView owner;
-        Chrome(WebView owner) { this.owner = owner; }
+        private final Client client;
+        Chrome(WebView owner, Client client) { this.owner = owner; this.client = client; }
         @Override public void onReceivedTitle(WebView view, String title) {
-            if (isLive(view) && view == web) listener.onPageState(title, getUrl(), loading);
+            if (view == web && isLive(view) && client.matchesActiveDocument(view, getUrl()))
+                listener.onPageState(title, getUrl(), loading);
         }
         @Override public boolean onJsAlert(WebView view, String url, String message, android.webkit.JsResult result) {
             return showSiteDialog(view, owner, message, result, false);
@@ -1256,10 +1305,84 @@ public final class BrowserController {
     public void resumeTimers() { if (!destroyed) web.resumeTimers(); }
 
     private String communitySource(String url) {
+        return communitySource(CommunityOptions.webConfigForPage(activity, url));
+    }
+
+    private String communitySource(JSONObject config) {
         if (communityScript.isEmpty()) return "";
-        JSONObject config = CommunityOptions.webConfig(activity, UrlPolicy.galleryId(url));
-        return "if(window.top===window){window.__MOA_COMMUNITY_CSS=" + JSONObject.quote(communityCss) + ";\n"
+        return "if(window.top===window&&location.origin==='https://m.dcinside.com'){window.__MOA_COMMUNITY_CSS=" + JSONObject.quote(communityCss) + ";\n"
                 + communityScript + "\nwindow.MoaCommunityTools&&window.MoaCommunityTools.apply(" + config + ");}";
+    }
+
+    String headFilterBoard() {
+        if (destroyed || loading || peerPageStale || peerIdentityWaiting || isShowingChallenge() || !recoveryUrl.isEmpty()) return "";
+        return CommunityOptions.headFilterBoard(getUrl());
+    }
+
+    void readAvailableHeads(java.util.function.Consumer<List<String>> callback) {
+        String board = headFilterBoard();
+        if (board.isEmpty()) { callback.accept(Collections.emptyList()); return; }
+        PageContext page = new PageContext();
+        String path = Uri.parse(page.url).getEncodedPath();
+        String probe = "(()=>{if(window.top!==window||location.origin!=='https://m.dcinside.com'||location.pathname!=="
+                + JSONObject.quote(path) + ")return [];const api=window.MoaCommunityTools;"
+                + "return api&&typeof api.availableHeads==='function'?api.availableHeads():[];})()";
+        boolean[] delivered = {false};
+        Runnable timeout = () -> {
+            if (!delivered[0]) { delivered[0] = true; callback.accept(Collections.emptyList()); }
+        };
+        handler.postDelayed(timeout, 2500);
+        try {
+            page.source.evaluateJavascript(probe, raw -> {
+                handler.removeCallbacks(timeout);
+                if (delivered[0]) return;
+                delivered[0] = true;
+                LinkedHashSet<String> names = new LinkedHashSet<>();
+                if (page.isCurrent() && board.equals(headFilterBoard()) && raw != null
+                        && raw.length() <= 2 + CommunityOptions.MAX_HIDDEN_HEADS * (6 * CommunityOptions.MAX_HEAD_LENGTH + 3)) {
+                    try {
+                        JSONArray heads = new JSONArray(raw);
+                        for (int i = 0; i < Math.min(heads.length(), CommunityOptions.MAX_HIDDEN_HEADS); i++) {
+                            Object entry = heads.opt(i);
+                            if (!(entry instanceof String)) continue;
+                            String name = CommunityOptions.normalizeHead((String) entry);
+                            if (!name.isEmpty()) names.add(name);
+                        }
+                    } catch (org.json.JSONException invalid) { /* Saved choices are still available. */ }
+                }
+                callback.accept(new ArrayList<>(names));
+            });
+        } catch (RuntimeException unavailable) {
+            handler.removeCallbacks(timeout);
+            timeout.run();
+        }
+    }
+
+    private String onCurrentRoute(String url, String script) {
+        Uri address = Uri.parse(url);
+        String query = address.getEncodedQuery();
+        return "if(window.top===window&&location.origin==='https://m.dcinside.com'&&location.pathname==="
+                + JSONObject.quote(address.getEncodedPath()) + "&&location.search==="
+                + JSONObject.quote(query == null || query.isEmpty() ? "" : "?" + query) + "){" + script + "}";
+    }
+
+    private void applyPopupHeadFilter(WebView popup, String url) {
+        if (!popups.containsKey(popup) || challengeDocuments.contains(popup) || peerPageStale || peerIdentityWaiting) return;
+        if (!UrlPolicy.canTheme(url)) return;
+        JSONObject config = CommunityOptions.addHeadFilterConfig(new JSONObject(), activity, url);
+        // Popup documents receive only the current gallery's selected heads.
+        String update = config.optJSONArray("hiddenHeads").length() > 0 ? communitySource(config)
+                : "if(window.MoaCommunityTools)window.MoaCommunityTools.disable();";
+        popup.evaluateJavascript(onCurrentRoute(url, update), null);
+    }
+
+    void refreshHeadFilter() {
+        if (destroyed) return;
+        if (!headFilterBoard().isEmpty()) {
+            String url = getUrl();
+            web.evaluateJavascript(onCurrentRoute(url, communitySource(url)), null);
+        }
+        for (WebView popup : popups.keySet()) applyPopupHeadFilter(popup, popup.getUrl());
     }
 
     public void beginPeerAuthentication() {
@@ -1746,9 +1869,8 @@ public final class BrowserController {
                         if (next == null) throw new java.io.IOException("Missing redirect");
                         target = new URL(target, next); continue;
                     }
-                    if (response < 200 || response >= 300) throw new java.io.IOException("Download failed");
-                    long expectedBytes = connection.getContentLengthLong();
-                    if (expectedBytes > byteLimit) throw new ImageSaveLimitException(sizeError);
+                    long expectedBytes = completeDownloadLength(connection, response);
+                    if (expectedBytes > byteLimit || connection.getContentLengthLong() > byteLimit) throw new ImageSaveLimitException(sizeError);
                     // GET headers are authoritative if the image changed since HEAD.
                     ImageContextMenu.Metadata metadata = ImageContextMenu.metadata(target.toString(), connection.getContentType(), connection.getHeaderField("Content-Disposition"));
                     if (metadata == null) throw new java.io.IOException("Image response required");
@@ -1884,13 +2006,32 @@ public final class BrowserController {
         try { activity.startActivityForResult(intent, SAVE_FILE); }
         catch (Exception ex) { pendingDownload = null; savePickerOutstanding = false; listener.onError("파일 저장 위치를 선택할 수 없습니다."); }
     }
+    /** These downloads request a complete representation, never a byte range. */
+    private static long completeDownloadLength(HttpURLConnection connection, int status) throws java.io.IOException {
+        if (status < 200 || status >= 300 || status == 204 || status == 205)
+            throw new java.io.IOException("No file in response");
+        long length = connection.getContentLengthLong();
+        if (status == HttpURLConnection.HTTP_PARTIAL) {
+            String range = connection.getHeaderField("Content-Range");
+            java.util.regex.Matcher full = java.util.regex.Pattern.compile("(?i)bytes\\s+0-([0-9]{1,19})/([0-9]{1,19})")
+                    .matcher(range == null ? "" : range.trim());
+            if (!full.matches()) throw new java.io.IOException("Partial file");
+            long end = Long.parseLong(full.group(1)), total = Long.parseLong(full.group(2));
+            if (total <= 0 || end != total - 1 || (length >= 0 && length != total)) throw new java.io.IOException("Partial file");
+            length = total;
+        }
+        // A transparent content decoder can expose a different byte count than
+        // the wire length. Android normally removes those headers when decoding.
+        String encoding = connection.getContentEncoding();
+        return encoding == null || encoding.trim().equalsIgnoreCase("identity") ? length : -1;
+    }
+
     private void saveDownload(DownloadRequest request, Uri destination) {
-        final String originalUrl = request.url, cookie = request.cookie, referrer = request.referrer, userAgent = request.userAgent;
         Toast.makeText(activity, "파일을 저장하고 있습니다.", Toast.LENGTH_SHORT).show();
         downloadExecutor.execute(() -> {
             HttpURLConnection connection = null;
             try {
-                URL target = new URL(originalUrl);
+                URL target = new URL(request.url);
                 for (int redirects = 0; redirects < 6; redirects++) {
                     connection = openDownloadConnection(request, target, "GET", 20000);
                     connection.setReadTimeout(30000);
@@ -1901,23 +2042,26 @@ public final class BrowserController {
                         if (next == null) throw new IllegalStateException("Missing redirect");
                         target = new URL(target, next); continue;
                     }
-                    if (response < 200 || response >= 300) throw new IllegalStateException("Download failed");
+                    long expectedBytes = completeDownloadLength(connection, response);
                     if (request.imageOnly && ImageContextMenu.metadata(target.toString(), connection.getContentType(),
                             connection.getHeaderField("Content-Disposition")) == null) throw new IllegalStateException("Image response required");
                     try (InputStream input = connection.getInputStream(); OutputStream output = activity.getContentResolver().openOutputStream(destination)) {
                         if (output == null) throw new IllegalStateException("No destination");
-                        byte[] buffer = new byte[32768]; int count;
+                        byte[] buffer = new byte[32768]; int count; long bytes = 0;
                         while ((count = input.read(buffer)) != -1) {
                             if (destroyed || Thread.currentThread().isInterrupted()) throw new java.io.IOException("Download cancelled");
+                            if (expectedBytes >= 0 && count > expectedBytes - bytes) throw new java.io.IOException("Invalid file length");
                             output.write(buffer, 0, count);
+                            bytes += count;
                         }
+                        if (expectedBytes >= 0 && bytes != expectedBytes) throw new java.io.IOException("Incomplete file");
                     }
                     handler.post(() -> { if (!destroyed) Toast.makeText(activity, "파일을 저장했습니다.", Toast.LENGTH_LONG).show(); });
                     return;
                 }
                 throw new IllegalStateException("Too many redirects");
             } catch (Exception exception) {
-                handler.post(() -> { if (!destroyed) listener.onError("파일 저장을 완료하지 못했습니다. 원본 보기에서 다시 시도해 주세요."); });
+                handler.post(() -> { if (!destroyed) listener.onError("파일 저장을 완료하지 못했습니다. 저장 위치에 불완전한 파일이 남았을 수 있어요. 다시 저장해 주세요."); });
             } finally { if (connection != null) connection.disconnect(); }
         });
     }
@@ -1952,6 +2096,7 @@ public final class BrowserController {
         if (draftOwner.equals(owner)) return;
 
         cancelNavigationGuard();
+        cancelImageSelection();
         invalidatePendingDownload("계정 정보가 변경되어 저장을 취소했습니다. 파일을 다시 선택해 주세요.");
         draftOwner = owner;
         notificationInboxOpen = false;
@@ -2058,6 +2203,7 @@ public final class BrowserController {
         if (peerPageStale || isShowingChallenge()) { if(after!=null)after.run(); return; }
         if (!UrlPolicy.canTheme(getUrl()) || draftOwner.isEmpty()) { if (after != null) after.run(); return; }
         PageContext context = new PageContext();
+        final long captureSequence = ++draftCaptureSequence;
         final int intent = navigationIntentGeneration, foreground = foregroundGeneration;
         boolean allowTimedNavigation = after != null && approvedNavigationContext != null && approvedNavigationContext.isCurrent();
         boolean[] completed = {false};
@@ -2081,7 +2227,9 @@ public final class BrowserController {
                 JSONObject snapshot = new JSONObject(decoded instanceof String ? (String) decoded : "{}");
                 JSONArray fields = snapshot.optJSONArray("fields");
                 String key = draftKey(context.url, context.owner);
-                if (snapshot.optBoolean("eligible", false) && fields != null) {
+                if (snapshot.optBoolean("eligible", false) && fields != null && captureSequence > lastAppliedDraftCapture) {
+                    // A later capture of the same live editor may already have saved or cleared its text.
+                    lastAppliedDraftCapture = captureSequence;
                     SharedPreferences.Editor editor = drafts.edit();
                     boolean hasText = fields.length() > 0;
                     if (hasText) editor.putString(key, fields.toString()); else editor.remove(key);
@@ -2099,11 +2247,18 @@ public final class BrowserController {
         if (destroyed || browserPaused || peerPageStale || peerIdentityWaiting || isShowingChallenge() || draftOwner.isEmpty() || !UrlPolicy.canTheme(url) || lastDraftPromptGeneration == documentGeneration
                 || !documentKey(url).equals(documentKey(getUrl()))) return;
         PageContext context = new PageContext();
-        String stored = drafts.getString(draftKey(url, context.owner), null);
-        if (stored == null) return;
-        try { new JSONArray(stored); } catch (Exception invalidDraft) { return; }
+        final String fields;
+        try {
+            String stored = drafts.getString(draftKey(url, context.owner), null);
+            if (stored == null) return;
+            String json = new JSONArray(stored).toString();
+            if (json == null) return;
+            // Pass only the parsed fields as data, including on older WebViews.
+            fields = "JSON.parse(" + JSONObject.quote(json).replace("\u2028", "\\u2028")
+                    .replace("\u2029", "\\u2029") + ")";
+        } catch (ClassCastException | org.json.JSONException invalidDraft) { return; }
         final long probe = ++draftRestoreProbeGeneration;
-        context.source.evaluateJavascript(draftScript + ";!!(window.MoaDrafts&&window.MoaDrafts.canRestore(" + stored + "," + JSONObject.quote(context.url) + "))", exists -> {
+        context.source.evaluateJavascript(draftScript + ";!!(window.MoaDrafts&&window.MoaDrafts.canRestore(" + fields + "," + JSONObject.quote(context.url) + "))", exists -> {
             if (probe != draftRestoreProbeGeneration || !"true".equals(exists) || browserPaused || peerPageStale || peerIdentityWaiting
                     || !context.isCurrent() || activity.isFinishing() || activity.isDestroyed()) return;
             lastDraftPromptGeneration = documentGeneration;
@@ -2112,7 +2267,7 @@ public final class BrowserController {
                 .setMessage("현재 계정으로 작성하던 텍스트가 있습니다. 첨부파일과 답글 대상은 다시 확인해 주세요.")
                 .setPositiveButton("복원", (dialog, which) -> {
                     if (!context.isCurrent()) return;
-                    context.source.evaluateJavascript(draftScript + ";window.MoaDrafts&&window.MoaDrafts.restore(" + stored + "," + JSONObject.quote(context.url) + ")", null);
+                    context.source.evaluateJavascript(draftScript + ";window.MoaDrafts&&window.MoaDrafts.restore(" + fields + "," + JSONObject.quote(context.url) + ")", null);
                 }).setNegativeButton("건너뛰기", null).show();
         });
     }

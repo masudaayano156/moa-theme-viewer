@@ -14,6 +14,8 @@ import java.util.regex.Pattern;
 
 /** Image URL and native-menu presentation policy; no page text or credentials are retained here. */
 final class ImageContextMenu {
+    private static final Pattern UTF8_FILENAME = Pattern.compile(
+            "(?:^|;)\\s*filename\\*\\s*=\\s*UTF-8'[a-z0-9-]*'([^;]+)", Pattern.CASE_INSENSITIVE);
     private ImageContextMenu() { }
 
     static String imageUrl(String value) {
@@ -73,7 +75,7 @@ final class ImageContextMenu {
         String mime = contentType == null ? "" : contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
         String filename = URLUtil.guessFileName(url, disposition, null);
         if (disposition != null) {
-            Matcher extended = Pattern.compile("(?i)(?:^|;)\\s*filename\\*=UTF-8''([^;]+)").matcher(disposition);
+            Matcher extended = UTF8_FILENAME.matcher(disposition);
             if (extended.find()) try { filename = URLDecoder.decode(extended.group(1).trim().replace("+", "%2B"), "UTF-8"); }
             catch (Exception ignored) { }
         }

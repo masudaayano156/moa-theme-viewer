@@ -37,6 +37,7 @@ public final class AdRequestPolicy {
         if (host.equals("pagead2.googlesyndication.com")) return path.equals("/pagead/js/adsbygoogle_direct.js");
         if (host.equals("t1.kakaocdn.net")) return path.equals("/kas/static/ba.min.js");
         if (host.equals("ssl.pstatic.net")) return path.equals("/adimg3.search/adpost/js/adpost_show_ads_v2.min.js");
+        if (host.equals("external-api.impression-neo.naver.com")) return path.equals("/external-api/v1/ads/local");
         if (host.equals("display.ad.daum.net") || host.equals("serv.ds.kakao.com")) return path.equals("/sdk/banner");
         if (host.equals("addc.dcinside.com")) return path.matches("/NetInsight/text/dcinside/(?:mw/body@(?:auto|reply)_26|pv/mweb@body_26)");
         return false;

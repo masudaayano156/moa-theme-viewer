@@ -10,8 +10,9 @@
 
   function isRegistration(form) {
     if (!form || form.tagName !== 'FORM' || form.closest('#textbox,.thum-txtin,[contenteditable="true"]')) return false;
-    if (form.id === 'writeForm') return true;
-    return /^comment_write(?:_(?:(?:reple|mention|modify)\d*|img[\w-]*))?$/.test(form.id) ||
+    var formId = form.getAttribute('id');
+    if (formId === 'writeForm') return true;
+    return /^comment_write(?:_(?:(?:reple|mention|modify)\d*|img[\w-]*))?$/.test(formId) ||
       (form.closest('.comment-write') && /\bcomment_write_ok\s*\(/.test(form.getAttribute('onsubmit') || ''));
   }
 
@@ -33,7 +34,7 @@
     for (var i = 0; i < slots.length; i++) {
       if (!slots[i].closest('#textbox,.thum-txtin,[contenteditable="true"]')) return slots[i];
     }
-    if (form.id !== 'writeForm') return null;
+    if (form.getAttribute('id') !== 'writeForm') return null;
     var box = form.closest('.wrt-box');
     var outer = box && box.querySelector('#dc-turnstile');
     return outer && !outer.closest('form,[contenteditable="true"]') ? outer : null;
@@ -55,6 +56,11 @@
         var style = getComputedStyle(element);
         if (style.opacity === '0' || style.visibility !== 'visible' || style.pointerEvents === 'none' ||
             element.hidden || element.hasAttribute('inert')) break;
+        // An iframe keeps its own dimensions inside a collapsed wrapper. There
+        // is no manual control to show until that wrapper can display it.
+        if (element !== frame && style.display !== 'contents' && style.display !== 'inline' &&
+            ((/^(hidden|clip|auto|scroll)$/.test(style.overflowY) && element.clientHeight < 16) ||
+             (/^(hidden|clip|auto|scroll)$/.test(style.overflowX) && element.clientWidth < 16))) break;
         element = element.parentElement;
       }
       if (!element) return frame;

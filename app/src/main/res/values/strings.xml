@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="hidden_heads_selection_limit">말머리는 최대 %1$d개까지 선택할 수 있어요. 다른 말머리의 체크를 해제한 뒤 선택해 주세요.</string>
     <string name="app_name">모아</string>
     <string name="theme_mail">메일함</string>
     <string name="theme_post">X</string>

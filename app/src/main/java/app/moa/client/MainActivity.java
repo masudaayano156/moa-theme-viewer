@@ -20,11 +20,13 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -55,11 +57,13 @@ public final class MainActivity extends Activity implements BrowserController.Li
     private boolean primaryLoading, detailLoading;
     private CommunityToolsDialog communityDialog;
     private long accountSwitchGeneration;
+    private long themeSelectionGeneration;
     private AlertDialog userActionDialog;
     private LinearLayout root;
     private FrameLayout content;
     private View browserView;
     private ScrollView homeView;
+    private View resumePageButton;
     private int homeScrollBeforeRefresh = -1;
     private ProgressBar progress;
     private LinearLayout errorBanner;
@@ -337,7 +341,9 @@ public final class MainActivity extends Activity implements BrowserController.Li
     }
 
     private void guardAllPanesAndSnapshot(Runnable action) {
+        long accountRequest = accountSwitchGeneration;
         browser.guardNavigation(() -> browser.snapshotDraft(() -> {
+            if (accountRequest != accountSwitchGeneration) return;
             BrowserController detail = detailBrowser;
             if (detail != null) detail.guardNavigation(() -> detail.snapshotDraft(action), () -> setBrowserVisible(true));
             else action.run();
@@ -661,18 +667,18 @@ public final class MainActivity extends Activity implements BrowserController.Li
                 Math.min(dp(720), dp(getResources().getConfiguration().screenWidthDp)), -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         homeFrame.addView(home, homeParams);
         homeView.addView(homeFrame, new ScrollView.LayoutParams(-1, -2));
-        if (hasOpenPage()) {
-            LinearLayout resume = horizontal();
-            resume.setPadding(dp(15), dp(13), dp(13), dp(13));
-            resume.setBackground(round(alpha(colors.accent, .08f), 15, alpha(colors.accent, .14f)));
-            TextView resumeText = text("열어 둔 페이지 계속 보기", 12, colors.accent, true);
-            resume.addView(resumeText, new LinearLayout.LayoutParams(0, -2, 1));
-            resume.addView(text("→", 18, colors.accent, false));
-            resume.setOnClickListener(v -> setBrowserVisible(true));
-            LinearLayout.LayoutParams resumeParams = new LinearLayout.LayoutParams(-1, -2);
-            resumeParams.bottomMargin = dp(23);
-            home.addView(resume, resumeParams);
-        }
+        LinearLayout resume = horizontal();
+        resume.setPadding(dp(15), dp(13), dp(13), dp(13));
+        resume.setBackground(round(alpha(colors.accent, .08f), 15, alpha(colors.accent, .14f)));
+        TextView resumeText = text("열어 둔 페이지 계속 보기", 12, colors.accent, true);
+        resume.addView(resumeText, new LinearLayout.LayoutParams(0, -2, 1));
+        resume.addView(text("→", 18, colors.accent, false));
+        resume.setOnClickListener(v -> setBrowserVisible(true));
+        LinearLayout.LayoutParams resumeParams = new LinearLayout.LayoutParams(-1, -2);
+        resumeParams.bottomMargin = dp(23);
+        home.addView(resume, resumeParams);
+        resumePageButton = resume;
+        updateResumePageButton();
 
         addHomeIdentity(home);
         LinearLayout section = compactLayout() ? vertical() : horizontal();
@@ -1014,6 +1020,10 @@ public final class MainActivity extends Activity implements BrowserController.Li
         return url != null && !url.isEmpty() && !"about:blank".equals(url);
     }
 
+    private void updateResumePageButton() {
+        if (resumePageButton != null) resumePageButton.setVisibility(hasOpenPage() ? View.VISIBLE : View.GONE);
+    }
+
     private void setBrowserVisible(boolean visible) {
         browserVisible = visible;
         applyPaneLayout();
@@ -1022,6 +1032,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
         pageTitle = active.getTitle();
         loading = active == detailBrowser ? detailLoading : primaryLoading;
         if (homeView != null) homeView.setVisibility(visible ? View.GONE : View.VISIBLE);
+        updateResumePageButton();
         if (progress != null) progress.setVisibility(loading && visible ? View.VISIBLE : View.INVISIBLE);
         renderPaneError();
         if (bottomNavigation != null && bottomNavigation.getParent() == root) {
@@ -1088,19 +1099,9 @@ public final class MainActivity extends Activity implements BrowserController.Li
             return "https://m.dcinside.com/" + type + "/" + id;
         }
         if (!"m.dcinside.com".equalsIgnoreCase(uri.getHost()) || path == null) return null;
-        java.util.regex.Matcher writer = WRITER_PATH.matcher(path);
-        if (writer.matches()) {
-            String type = writer.group(1) == null ? "board" : writer.group(1);
-            return "https://m.dcinside.com/" + type + "/" + writer.group(2);
-        }
-        java.util.regex.Matcher reading = BOARD_PATH.matcher(path);
-        return reading.matches() ? "https://m.dcinside.com" + reading.group(1) : null;
+        String board = UrlPolicy.mobileBoardPath(path);
+        return board == null ? null : "https://m.dcinside.com" + board;
     }
-
-    private static final java.util.regex.Pattern BOARD_PATH = java.util.regex.Pattern.compile(
-            "(/(?:board|mini|person)/[A-Za-z0-9_]{1,80})(?:/[1-9][0-9]{0,18})?/?");
-    private static final java.util.regex.Pattern WRITER_PATH = java.util.regex.Pattern.compile(
-            "/(?:(mini|person)/)?(?:write|modify)/([A-Za-z0-9_]{1,80})(?:/(?:modify/)?[1-9][0-9]{0,18})?/?");
 
     private void showExplore() {
         showExplore("");
@@ -1130,13 +1131,13 @@ public final class MainActivity extends Activity implements BrowserController.Li
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String value = input.getText().toString().trim();
             if (value.isEmpty()) { input.setError("검색어나 주소를 입력하세요"); return; }
-            if (value.contains("://") || value.startsWith("www.") || value.startsWith("m.dcinside.com") || value.startsWith("gall.dcinside.com")) {
-                String url = value.contains("://") ? value : "https://" + value;
-                if (!UrlPolicy.isDcHttps(url)) {
-                    input.setError("https://로 시작하는 디시 페이지 주소를 입력하세요"); return;
-                }
+            boolean hasScheme = value.contains("://");
+            String url = hasScheme ? value : "https://" + value;
+            if (UrlPolicy.isDcHttps(url)) {
                 dialog.dismiss();
                 navigate(url);
+            } else if (hasScheme || value.startsWith("www.") || value.startsWith("m.dcinside.com") || value.startsWith("gall.dcinside.com")) {
+                input.setError("https://로 시작하는 디시 페이지 주소를 입력하세요");
             } else {
                 dialog.dismiss();
                 navigate("https://m.dcinside.com/search?keyword=" + Uri.encode(value));
@@ -1201,7 +1202,9 @@ public final class MainActivity extends Activity implements BrowserController.Li
     }
 
     private void selectTheme(ThemeSpec selected) {
+        long selection = ++themeSelectionGeneration;
         Runnable apply = () -> {
+            if (selection != themeSelectionGeneration || isFinishing() || isDestroyed()) return;
             ThemeSpec previousTheme = theme;
             // Persist before touching launcher aliases: some launchers restart
             // the task despite DONT_KILL_APP, before this callback can continue.
@@ -1433,6 +1436,75 @@ public final class MainActivity extends Activity implements BrowserController.Li
         if (detailBrowser != null) detailBrowser.refreshCommunityOptions();
     }
 
+    private void showHiddenHeads() {
+        BrowserController owner = currentBrowser();
+        String board = owner.headFilterBoard();
+        if (!browserVisible || board.isEmpty()) return;
+        long accountRequest = accountSwitchGeneration;
+        AlertDialog.Builder builder = dialogBuilder();
+        LinearLayout panel = vertical();
+        panel.setPadding(dp(20), dp(8), dp(20), 0);
+        TextView status = text("말머리를 불러오는 중…", 14, colors.mutedText, false);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        panel.addView(status);
+
+        ArrayList<String> heads = new ArrayList<>(CommunityOptions.hiddenHeads(this, board));
+        ListView choices = new ListView(builder.getContext());
+        choices.setId(android.R.id.list);
+        choices.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(builder.getContext(), android.R.layout.simple_list_item_multiple_choice, heads);
+        choices.setAdapter(adapter);
+        for (int i = 0; i < heads.size(); i++) choices.setItemChecked(i, true);
+        panel.addView(choices, new LinearLayout.LayoutParams(-1, -2));
+        String prompt = "이 갤러리에서 숨길 말머리를 선택하세요.";
+        choices.setOnItemClickListener((parent, row, position, id) -> {
+            if (choices.isItemChecked(position) && choices.getCheckedItemCount() > CommunityOptions.MAX_HIDDEN_HEADS) {
+                choices.setItemChecked(position, false);
+                status.setText(getString(R.string.hidden_heads_selection_limit, CommunityOptions.MAX_HIDDEN_HEADS));
+            } else {
+                status.setText(prompt);
+            }
+        });
+
+        AlertDialog dialog = builder.setTitle("말머리 숨기기").setView(panel)
+                .setNegativeButton("취소", null).setPositiveButton("적용", null).create();
+        showAdaptiveDialog(dialog, () -> sizeAdaptiveDialog(dialog));
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!heads.isEmpty());
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            if (!sameHeadFilterBoard(owner, board, accountRequest)) {
+                dialog.dismiss();
+                toast("갤러리가 변경됐어요. 메뉴에서 다시 선택해 주세요.");
+                return;
+            }
+            ArrayList<String> selected = new ArrayList<>();
+            for (int i = 0; i < heads.size(); i++) {
+                if (choices.isItemChecked(i)) selected.add(heads.get(i));
+            }
+            if (!CommunityOptions.setHiddenHeads(this, board, selected)) {
+                status.setText("선택한 말머리를 저장하지 못했어요.");
+                return;
+            }
+            dialog.dismiss();
+            browser.refreshHeadFilter();
+            if (detailBrowser != null) detailBrowser.refreshHeadFilter();
+        });
+        owner.readAvailableHeads(available -> {
+            if (!dialog.isShowing() || adaptiveDialog != dialog) return;
+            if (!sameHeadFilterBoard(owner, board, accountRequest)) { dialog.dismiss(); return; }
+            for (String head : available) {
+                if (!heads.contains(head)) heads.add(head);
+            }
+            adapter.notifyDataSetChanged();
+            status.setText(heads.isEmpty() ? "이 화면에서 선택할 말머리를 찾지 못했어요." : prompt);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!heads.isEmpty());
+        });
+    }
+
+    private boolean sameHeadFilterBoard(BrowserController owner, String board, long accountRequest) {
+        return !isFinishing() && !isDestroyed() && browserVisible && currentBrowser() == owner
+                && accountSwitchGeneration == accountRequest && board.equals(owner.headFilterBoard());
+    }
+
     private void showAccountProfiles() {
         ScrollView scroll = new ScrollView(this);
         LinearLayout panel = vertical(); panel.setTag("account-profiles"); panel.setPadding(dp(23), dp(10), dp(23), dp(18));
@@ -1492,8 +1564,10 @@ public final class MainActivity extends Activity implements BrowserController.Li
     }
 
     private void switchAccountProfile(String profile, boolean loginAfterSwitch) {
-        if (profile.equals(AccountProfiles.activeId(this))) { if (loginAfterSwitch) openLogin(); return; }
         final long request = ++accountSwitchGeneration;
+        browser.cancelNavigationGuard();
+        if (detailBrowser != null) detailBrowser.cancelNavigationGuard();
+        if (profile.equals(AccountProfiles.activeId(this))) { if (loginAfterSwitch) openLogin(); return; }
         guardAllPanesAndSnapshot(() -> {
             if (request != accountSwitchGeneration || isFinishing() || isDestroyed()) return;
             if (!AccountProfiles.activate(this, profile)) { toast("계정을 전환하지 못했어요."); return; }
@@ -1566,11 +1640,12 @@ public final class MainActivity extends Activity implements BrowserController.Li
     private void showMenu(View anchor) {
         PopupMenu menu = new PopupMenu(this, anchor);
         if (browserVisible) {
-            menu.getMenu().add(0, 1, 0, "뒤로 가기").setEnabled(detailOpen || currentBrowser().canGoBack());
+            menu.getMenu().add(0, 1, 0, "뒤로 가기");
             menu.getMenu().add(0, 2, 1, "새로고침");
             menu.getMenu().add(0, 3, 2, currentBrowser().isOriginalMode() ? "테마 화면 보기" : "원본 화면 보기");
             menu.getMenu().add(0, 4, 3, "현재 페이지 저장");
             menu.getMenu().add(0, 5, 4, "페이지 주소 공유");
+            if (!currentBrowser().headFilterBoard().isEmpty()) menu.getMenu().add(0, 14, 5, "말머리 숨기기");
         }
         menu.getMenu().add(0, 6, 5, "로그인");
         menu.getMenu().add(0, 7, 6, "화면 스타일");
@@ -1601,6 +1676,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
                 case 11: showCommunityTools(); break;
                 case 12: showAccountProfiles(); break;
                 case 13: showInAppAlertSettings(); break;
+                case 14: showHiddenHeads(); break;
                 default: return false;
             }
             return true;
@@ -1642,6 +1718,8 @@ public final class MainActivity extends Activity implements BrowserController.Li
             });
             addDrawerAction(panel, dialog, "bookmark", "현재 페이지 저장", this::saveCurrent);
             addDrawerAction(panel, dialog, "share", "페이지 주소 공유", this::shareCurrent);
+            if (!currentBrowser().headFilterBoard().isEmpty())
+                addDrawerAction(panel, dialog, "folder", "말머리 숨기기", this::showHiddenHeads);
         }
         addDrawerAction(panel, dialog, "grid", "화면 스타일", this::showThemes);
         addDrawerAction(panel, dialog, "settings", "환경 설정", this::showSettings);
@@ -1798,6 +1876,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
             if (source != currentBrowser()) return;
             pageTitle = title == null ? "" : title;
             pageUrl = url == null ? "" : url;
+            updateResumePageButton();
             loading = isLoading;
             renderPaneError();
             if (progress != null) progress.setVisibility(isLoading && browserVisible ? View.VISIBLE : View.INVISIBLE);
@@ -1892,11 +1971,12 @@ public final class MainActivity extends Activity implements BrowserController.Li
             BrowserController active = currentBrowser();
             if (active.hideFullscreen() || (active != browser && browser.hideFullscreen())) return;
             if (active.closeNotificationInbox()) return;
-            if (detailOpen && detailBrowser != null) {
+            if (active.canGoBack()) {
+                active.guardNavigation(active::goBack, () -> setBrowserVisible(true));
+            } else if (detailOpen && detailBrowser != null) {
                 BrowserController detail = detailBrowser;
                 detail.guardNavigation(() -> detail.snapshotDraft(this::discardDetailBrowser), () -> setBrowserVisible(true));
-            } else if (browser.canGoBack()) guardComposerNavigation(() -> browser.goBack());
-            else showHome();
+            } else showHome();
         } else if (hasOpenPage()) guardAllPanesAndSnapshot(this::finish);
         else finish();
     }
@@ -2000,6 +2080,10 @@ public final class MainActivity extends Activity implements BrowserController.Li
         });
         dialog.show();
         tintDialogActions(dialog);
+        sizeAdaptiveDialog(dialog);
+    }
+
+    private void sizeAdaptiveDialog(AlertDialog dialog) {
         // Android's regular floating dialog width is too generous in a split
         // window and unnecessarily wide on tablets. Keep a readable form width.
         if (dialog.getWindow() != null) dialog.getWindow().setLayout(

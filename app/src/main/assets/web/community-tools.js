@@ -2,7 +2,8 @@
 (function () {
   'use strict';
   if (window.top !== window) return;
-  if (window.MoaCommunityTools && window.MoaCommunityTools.version === 1) return;
+  if (window.MoaCommunityTools && window.MoaCommunityTools.version === 2) return;
+  if (window.MoaCommunityTools && typeof window.MoaCommunityTools.disable === 'function') window.MoaCommunityTools.disable();
 
   var config = {}, active = false, enabled = false, observer = null, timer = null, style = null;
   var blocked = new Set(), hiddenImages = new Set(), notes = new Map(), tools = new Map();
@@ -16,16 +17,83 @@
   var rowSelector = '.gall-detail-lst > li, ' + commentRowSelector;
   var editorSelector = 'form,[contenteditable],#textbox';
   var identityKinds = ['id', 'ip', 'nickname'];
+  var postRowSelector = '.gall-detail-lst > li';
+  var outsideGalleryUi = '.thum-txtin,.all-comment-lst,.moa-entry,.gall-detail-lnktb,form,[contenteditable]';
+  var writerSelector = '.list-nick,.gall-writer,.writer,.nickname,.nick,.sp-nick,.sp_hitnickcon,.ip';
 
   function supported() {
     return location.protocol === 'https:' && location.hostname === 'm.dcinside.com' &&
       (!location.port || location.port === '443') && !location.username && !location.password &&
-      /^\/(?:board|mini|person|write|modify)\/[A-Za-z0-9_]+(?:\/(?:modify\/)?\d+)?\/?$/.test(location.pathname);
+      (/^\/(?:board|mini|person)\/[A-Za-z0-9_]+(?:\/(?:modify\/)?\d+)?\/?$/.test(location.pathname) ||
+       /^\/(?:(?:mini|person)\/)?(?:write|modify)\/[A-Za-z0-9_]+(?:\/(?:modify\/)?\d+)?\/?$/.test(location.pathname));
   }
   function clean(value, max, multiline) {
     if (typeof value !== 'string' || value.length > max ||
         (multiline ? /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/ : /[\u0000-\u001f\u007f]/).test(value)) return '';
     return multiline ? value : value.trim();
+  }
+  function headName(value) {
+    if (typeof value !== 'string' || value.length > 2000) return '';
+    var name = value.replace(/\s+/g, ' ').trim();
+    return name.length <= 256 && !/[\u0000-\u001f\u007f-\u009f\ud800-\udfff]/u.test(name) ? name : '';
+  }
+  function readingBoard() {
+    if (!supported() || /^\/(?:mini|person)\/(?:write|modify)\//.test(location.pathname)) return '';
+    var path = /^(\/(?:board|mini|person)\/[A-Za-z0-9_]{1,80})(?:\/[1-9]\d{0,18})?\/?$/.exec(location.pathname);
+    if (!path) return '';
+    var query = new URLSearchParams(location.search);
+    return query.getAll('mode').concat(query.getAll('action')).some(function (value) {
+      return /^(?:edit|modify|write)$/i.test(value);
+    }) ? '' : path[1];
+  }
+  function headDate(cell) { return cell && /^(?:(?:\d{2,4}[./-])?\d{1,2}[./-]\d{1,2}|\d{1,2}:\d{2})(?:\s|$)/.test(plain(cell)); }
+  function postHead(row, source, board) {
+    if (!board || row.closest(outsideGalleryUi) || !source || row.classList.contains('adv-inner')) return '';
+    var link = source.querySelector(':scope > a.lt');
+    if (!link || !link.querySelector('.subjectin')) return '';
+    var href = (link.getAttribute('href') || '').trim();
+    if (!href || href[0] === '#') return '';
+    try {
+      var url = new URL(href, link.baseURI);
+      var article = /^(.*)\/[1-9]\d{0,18}\/?$/.exec(url.pathname);
+      if (url.origin !== location.origin || url.username || url.password || !article || article[1] !== board) return '';
+    } catch (_) { return ''; }
+    var meta = source.querySelector('.ginfo'), first = meta && meta.firstElementChild;
+    var next = first && first.nextElementSibling;
+    if (!next || first.matches(writerSelector + ',[hidden],[aria-hidden="true"]') || first.querySelector(writerSelector)) return '';
+    if (first.style.display === 'none' || first.style.visibility === 'hidden') return '';
+    // Both native lists put the head before the writer. The list under a post
+    // often omits the writer class; its next two cells identify the date and count.
+    var date = next.nextElementSibling;
+    if (!next.matches(writerSelector) && !next.querySelector(writerSelector) &&
+        !(headDate(date) && date.nextElementSibling && /^(?:조회|추천)(?:수)?\s*[\d,.]+/.test(plain(date.nextElementSibling))) &&
+        !(source.querySelector('.subject-add .gall-writer,.subject-add .list-nick') && headDate(next))) return '';
+    return headName(plain(first));
+  }
+  function availableHeads() {
+    var board = readingBoard(), names = new Set();
+    if (!board) return [];
+    function add(value) {
+      var name = headName(value);
+      if (name && names.size < 256) names.add(name);
+    }
+    document.querySelectorAll('.mal-sw-wrap .mal-lst > li > a,#swiper-headtxt .mal-lst > li > a').forEach(function (tab) {
+      if (tab.closest(outsideGalleryUi)) return;
+      var href = (tab.getAttribute('href') || '').trim();
+      // The "all" control calls headText_change() without an ID; ID 0 is a real head.
+      var action = /^(?:javascript:\s*)?headText_change\(\s*(?:\d+|'\d+'|"\d+")\s*\)\s*;?$/i;
+      if (action.test(href) || action.test((tab.getAttribute('onclick') || '').trim())) { add(plain(tab)); return; }
+      if (!href || href[0] === '#') return;
+      try {
+        var url = new URL(href, tab.baseURI);
+        if (url.origin === location.origin && !url.username && !url.password && url.pathname.replace(/\/$/, '') === board &&
+            /^\d+$/.test(url.searchParams.get('headid') || '')) add(plain(tab));
+      } catch (_) { }
+    });
+    document.querySelectorAll(postRowSelector).forEach(function (row) {
+      add(postHead(row, row.querySelector(':scope > .gall-detail-lnktb'), board));
+    });
+    return Array.from(names);
   }
   function normalise(input) {
     input = input || {};
@@ -37,6 +105,8 @@
       }).map(function (item) { return {kind: item.kind, value: clean(item.value, 120, false), text: note ? clean(item.text, 200, false) : ''}; });
     };
     return {rules: valid(input.rules, false), notes: valid(input.notes, true),
+      hiddenHeadsBoard: clean(input.hiddenHeadsBoard, 90, false),
+      hiddenHeads: new Set(Array.isArray(input.hiddenHeads) ? input.hiddenHeads.slice(0, 256).map(headName).filter(Boolean) : []),
       postPrefix: clean(input.postPrefix, 2000, true), postSuffix: clean(input.postSuffix, 2000, true),
       commentPrefix: clean(input.commentPrefix, 2000, true), commentSuffix: clean(input.commentSuffix, 2000, true),
       imagesHidden: input.imagesHidden === true, gifTapToPlay: input.gifTapToPlay === true};
@@ -88,8 +158,9 @@
       if (cells && cells.length >= 4 && /^(?:(?:\d{2,4}[./-])?\d{1,2}[./-]\d{1,2}|\d{1,2}:\d{2})(?:\s|$)/.test(plain(cells[2])) &&
           Array.prototype.slice.call(cells, 3).some(function (cell) { return /^(?:조회|추천)\s/.test(plain(cell)); })) author = cells[1];
     }
-    if (!title || !author) return null;
-    return {identity: identity(row, author), text: plain(title),
+    if (!title) return null;
+    if (!author) return {source:source, identity:{}, text:plain(title), targets:[]};
+    return {source:source, identity: identity(row, author), text: plain(title),
       targets: [author].concat(Array.from(row.querySelectorAll('.moa-entry .moa-entry-name')))};
   }
   function match(data, rule) {
@@ -131,9 +202,11 @@
   }
   function scanRows() {
     var wanted = new Set(), wantedNotes = new Set();
+    var board = config.hiddenHeads.size ? readingBoard() : '';
     document.querySelectorAll(rowSelector).forEach(function (row) {
       var data = entry(row); if (!data) return;
-      if (config.rules.some(function (rule) { return match(data, rule); })) { mark(row, blockedMark, blocked); wanted.add(row); }
+      if ((board && board === config.hiddenHeadsBoard && config.hiddenHeads.has(postHead(row, data.source, board))) ||
+          config.rules.some(function (rule) { return match(data, rule); })) { mark(row, blockedMark, blocked); wanted.add(row); }
       var memo = noteFor(data); data.targets.forEach(function (target) { putNote(target, memo, wantedNotes); });
     });
     // The article itself remains readable; an identity memo is still useful.
@@ -150,9 +223,10 @@
       .filter(function (image) { return !image.closest(editorSelector); });
   }
   function isGif(image) {
-    return [image.currentSrc, image.getAttribute('src'), image.getAttribute('data-src')].some(function (source) {
+    var lazy = (image.getAttribute('data-src') || '').trim();
+    return [image.currentSrc, image.getAttribute('src'), lazy].some(function (source) {
       if (!source) return false;
-      if (/^data:image\/gif(?:;[^,]*)?,/i.test(source)) return true;
+      if (/^data:image\/gif(?:;[^,]*)?,/i.test(source)) return !lazy || source === lazy;
       try { var url = new URL(source, location.href); return /^https?:$/.test(url.protocol) && /\.gif$/i.test(url.pathname); }
       catch (_) { return false; }
     });
@@ -236,16 +310,17 @@
     if (form.closest(commentRowSelector)) return true;
     var names = ['reply_no', 'parent_no', 're_no', 'c_no', 'r_no', 'comment_no', 'reple_id'];
     return names.some(function (name) {
-      var field = form.querySelector('input[name="' + name + '"]') || (form.id === 'comment_write' ? document.getElementById(name) : null);
+      var field = form.querySelector('input[name="' + name + '"]') || (form.getAttribute('id') === 'comment_write' ? document.getElementById(name) : null);
       return field && String(field.value || '').trim() && String(field.value).trim() !== '0';
     });
   }
   function eligible(editor, kind) {
     var form = editor && editor.closest('form');
-    if (!editor || !editor.isConnected || !form || editor.disabled || editor.readOnly || replyContext(form)) return false;
+    if (!editor || !editor.isConnected || !form || editor.matches(':disabled,[readonly]') ||
+        editor.closest('[inert]') || replyContext(form)) return false;
     if (/(?:^\/modify\/|\/modify\/)/.test(location.pathname) || /(?:^|[?&])(?:mode|action)=modify(?:&|$)/.test(location.search)) return false;
-    return kind === 'post' ? /^\/write\/[A-Za-z0-9_]+\/?$/.test(location.pathname) && form.id === 'writeForm' && editor.isContentEditable :
-      /^\/(?:board|mini|person)\/[A-Za-z0-9_]+\/\d+\/?$/.test(location.pathname) && form.id === 'comment_write' && editor.tagName === 'TEXTAREA';
+    return kind === 'post' ? /^\/(?:(?:mini|person)\/)?write\/[A-Za-z0-9_]+\/?$/.test(location.pathname) && form.getAttribute('id') === 'writeForm' && editor.isContentEditable :
+      /^\/(?:board|mini|person)\/[A-Za-z0-9_]+\/\d+\/?$/.test(location.pathname) && form.getAttribute('id') === 'comment_write' && editor.tagName === 'TEXTAREA';
   }
   function draftText(editor) { return editor.isContentEditable ? editor.innerText : String(editor.value || ''); }
   function insertionPresent(editor, state) {
@@ -325,12 +400,19 @@
         var target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
         if (!target) return record.type === 'childList';
         if (target.closest('[' + owned + ']')) return false;
+        if (record.type === 'attributes' && /^(?:hidden|aria-hidden|style)$/.test(record.attributeName)) {
+          return config.hiddenHeads.size && target.matches('.gall-detail-lnktb .ginfo > :first-child');
+        }
+        if (record.type === 'attributes' && /^(?:readonly|disabled|contenteditable|inert)$/.test(record.attributeName)) {
+          return target.matches('#textbox,#comment_memo') || !!target.querySelector('#writeForm #textbox,#comment_write #comment_memo');
+        }
         return record.type === 'childList' || target.closest('.gall-detail-lst,.all-comment-lst,.gallview-tit-box,.thum-txtin,#writeForm,#comment_write');
       });
       if (relevant) schedule();
     });
     observer.observe(document, {subtree: true, childList: true, characterData: true, attributes: true,
-      attributeFilter: ['data-info', 'data-name', 'data-uid', 'data-ip', 'data-nick', 'src', 'srcset', 'data-src', 'class', 'id']});
+      attributeFilter: ['data-info', 'data-name', 'data-uid', 'data-ip', 'data-nick', 'href', 'src', 'srcset', 'data-src',
+        'class', 'id', 'hidden', 'aria-hidden', 'style', 'readonly', 'disabled', 'contenteditable', 'inert']});
   }
   function scan() {
     timer = null; if (!active) return;
@@ -342,6 +424,11 @@
   }
   function schedule() { if (active && timer === null) timer = setTimeout(scan, 120); }
   function disable() {
+    if (active) {
+      window.removeEventListener('popstate', schedule);
+      window.removeEventListener('pageshow', schedule);
+      if (window.navigation) window.navigation.removeEventListener('currententrychange', schedule);
+    }
     active = false; enabled = false; if (timer !== null) clearTimeout(timer); timer = null;
     if (observer) observer.disconnect();
     restoreUnused(blocked, new Set(), blockedMark); restoreUnused(hiddenImages, new Set(), imageMark);
@@ -354,12 +441,17 @@
   function apply(options) {
     if (!supported()) { disable(); return false; }
     config = normalise(options);
-    if (!config.rules.length && !config.notes.length && !config.imagesHidden && !config.gifTapToPlay && !config.postPrefix && !config.postSuffix && !config.commentPrefix && !config.commentSuffix) {
+    if (!config.rules.length && !config.notes.length && !config.hiddenHeads.size && !config.imagesHidden && !config.gifTapToPlay && !config.postPrefix && !config.postSuffix && !config.commentPrefix && !config.commentSuffix) {
       disable(); enabled = true; return true;
+    }
+    if (!active) {
+      window.addEventListener('popstate', schedule);
+      window.addEventListener('pageshow', schedule);
+      if (window.navigation) window.navigation.addEventListener('currententrychange', schedule);
     }
     active = true; enabled = true;
     if (timer !== null) clearTimeout(timer);
     scan(); return true;
   }
-  window.MoaCommunityTools = {version: 1, apply: apply, disable: disable, identityAt: identityAt};
+  window.MoaCommunityTools = {version: 2, apply: apply, disable: disable, identityAt: identityAt, availableHeads: availableHeads};
 })();

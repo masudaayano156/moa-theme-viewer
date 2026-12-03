@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   if (window.top !== window) return;
-  if (window.MoaPageCleanup && window.MoaPageCleanup.version === '1.0.6') {
+  if (window.MoaPageCleanup && window.MoaPageCleanup.version === '1.0.8') {
     window.MoaPageCleanup.apply();
     return;
   }
@@ -39,6 +39,7 @@
     ,'.search-wrapping #topNaverAD', '.search-wrapping #pwlink_foot',
     '.search-wrapping #view_title.power-tit'
   ];
+  var adSelector = adSelectors.join(',');
   // The source switches the article-bottom slot between AdFit and AdSense.
   // Both insert dedicated INS units inside the protected article wrapper.
   // Hide the verified unit itself, never the article parent or arbitrary media.
@@ -46,6 +47,8 @@
     'ins.adsbygoogle[data-ad-client][data-ad-slot]';
   var editorSelector = '#textbox,[contenteditable],form,.capcha-code-box,' +
     '.upload-wrap,.upload-img-lst,' + verificationAreas.join(',');
+  var powerPlaceSelector = '.gall-thum-btm .thum-txt > .thum-txtin > div.adv-groupin > div#ppSlot';
+  var placeCardSelector = 'div.ppl[role="region"][aria-label="파워플레이스 광고"]';
   var extraSelectors = ['.outside-search-box'];
   var hidden = new Map();
   var style = null;
@@ -59,8 +62,7 @@
     return location.protocol === 'https:' && location.hostname === 'm.dcinside.com' &&
       (!location.port || location.port === '443') && !location.username && !location.password &&
       (/^\/(?:board|mini|person)\/[a-zA-Z0-9_]+(?:\/\d+)?\/?$/.test(location.pathname) ||
-       /^\/write\/[a-zA-Z0-9_]+(?:\/(?:modify\/)?\d+)?\/?$/.test(location.pathname) ||
-       /^\/modify\/[a-zA-Z0-9_]+(?:\/\d+)?\/?$/.test(location.pathname) ||
+       /^\/(?:(?:mini|person)\/)?(?:write|modify)\/[a-zA-Z0-9_]+(?:\/(?:modify\/)?\d+)?\/?$/.test(location.pathname) ||
        /^\/search(?:\/(?:search_main|gall_name|gall_content|movie))?\/?$/.test(location.pathname));
   }
 
@@ -104,6 +106,45 @@
     });
   }
 
+  // This placement lives inside article content. Confine the exception to
+  // the mobile template's exact slot and its initial, rendered and fallback states.
+  function powerPlacePosition(slot) {
+    return slot && slot.isConnected && slot.matches(powerPlaceSelector) &&
+      !slot.closest(editorSelector + ',#auto_picture_area,.all-comment-lst,.moa-entry');
+  }
+
+  function powerPlaceSlot(slot) {
+    if (!powerPlacePosition(slot) || slot.querySelector(protectedSelector)) return false;
+    return Array.prototype.every.call(slot.childNodes, function (child) {
+      return inert(child) || (child.nodeType === 1 &&
+        (child.matches(placeCardSelector) || embeddedAd(child)));
+    });
+  }
+
+  function serviceSlot(node) {
+    if (!safe(node)) return false;
+    if (node.matches(adSelector)) return true;
+    // AdPost drops its list ID after rendering; AdFit removes the old wrapper
+    // class when it inserts a replacement unit. Retain only an identifiable ad.
+    if (node.matches('ul.power-lst') && node.querySelector(':scope > li > a.power-tittxt')) return true;
+    var hasAd = false;
+    return Array.prototype.every.call(node.childNodes, function (child) {
+      if (inert(child)) return true;
+      if (child.nodeType !== 1 || !(child.matches(adSelector) ||
+          child.matches('ins.kakao_ad_area,ins.adsbygoogle') ||
+          (child.matches('ul.power-lst') && child.querySelector(':scope > li > a.power-tittxt')))) return false;
+      hasAd = true;
+      return true;
+    }) && hasAd;
+  }
+
+  function powerPlaceWrapper(node) {
+    var slot = node.querySelector(':scope > div#ppSlot');
+    return powerPlaceSlot(slot) && Array.prototype.every.call(node.childNodes, function (child) {
+      return child === slot || inert(child);
+    });
+  }
+
   function discoveryModule(node) {
     if (!node || node.nodeType !== 1 || node.ownerDocument !== document ||
         !node.isConnected || !node.matches('.view-btm-con') ||
@@ -144,9 +185,14 @@
     return kind === 'external' ? externalSection(node) :
       kind === 'discovery' ? discoveryModule(node) :
       kind === 'discovery-wrapper' ? discoverySection(node) :
+      kind === 'power-place' ? powerPlaceSlot(node) :
+      kind === 'power-place-wrapper' ? powerPlaceWrapper(node) :
+      kind === 'power-place-card' ? node.matches(placeCardSelector) && powerPlacePosition(node.parentElement) &&
+        !node.matches(protectedSelector) && !node.querySelector(protectedSelector) :
       kind === 'comment-promotion' ? commentPromotion(node) :
       kind === 'notice-ad' ? safe(node) && node.matches('#notice_list.detail-top-lst > li') && !!node.querySelector('.detail-top-lnk > a > .ntc-line-ad') :
-      kind === 'embedded-ad' ? embeddedAd(node) : safe(node);
+      kind === 'embedded-ad' ? embeddedAd(node) :
+      kind === 'wrapper' ? safe(node) && node.matches('section.grid') : serviceSlot(node);
   }
 
   function css() {
@@ -239,18 +285,26 @@
         var keep = valid(node, record.kind);
         if (keep && record.kind === 'wrapper') {
           keep = Array.prototype.every.call(node.childNodes, function (child) {
-            return inert(child) || (child.nodeType === 1 && hidden.has(child));
+            var childRecord = hidden.get(child);
+            return inert(child) || (childRecord && valid(child, childRecord.kind));
           });
         }
         if (!keep) restore(node, record);
         else hide(node, record.kind);
       });
-      document.querySelectorAll(adSelectors.join(',')).forEach(function (node) {
+      document.querySelectorAll(adSelector).forEach(function (node) {
         hide(node);
         if (hidden.has(node)) collapseSection(node);
       });
       document.querySelectorAll(embeddedAdSelector).forEach(function (node) {
         hide(node, 'embedded-ad');
+      });
+      document.querySelectorAll(powerPlaceSelector).forEach(function (slot) {
+        hide(slot, 'power-place');
+        if (hidden.has(slot)) hide(slot.parentElement, 'power-place-wrapper');
+        else slot.querySelectorAll(':scope > ' + placeCardSelector).forEach(function (card) {
+          hide(card, 'power-place-card');
+        });
       });
       document.querySelectorAll('#comment_box .all-comment-lst > li.comment').forEach(function (node) {
         hide(node, 'comment-promotion');
@@ -304,7 +358,7 @@
     // editor/login protections. Attribute-only source updates must release
     // previously hidden nodes as promptly as newly inserted form controls.
     observer.observe(document, { childList: true, subtree: true, characterData: true, attributes: true,
-      attributeFilter: ['class', 'id', 'style', 'href', 'contenteditable', 'type', marker, 'data-ad-unit', 'data-ad-client', 'data-ad-slot'] });
+      attributeFilter: ['class', 'id', 'style', 'href', 'role', 'aria-label', 'contenteditable', 'type', marker, 'data-ad-unit', 'data-ad-client', 'data-ad-slot'] });
   }
 
   function apply() {
@@ -340,6 +394,6 @@
     if (document.documentElement) document.documentElement.removeAttribute(rootMarker);
   }
 
-  window.MoaPageCleanup = Object.freeze({ version: '1.0.6', apply: apply, disable: disable });
+  window.MoaPageCleanup = Object.freeze({ version: '1.0.8', apply: apply, disable: disable });
   apply();
 })();

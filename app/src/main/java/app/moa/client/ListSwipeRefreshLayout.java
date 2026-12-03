@@ -57,8 +57,9 @@ final class ListSwipeRefreshLayout extends SwipeRefreshLayout {
             cancelGesture(event); return false;
         }
         if (blocked) return false;
-        if (action == MotionEvent.ACTION_MOVE && !documentAllowed) return false;
+        // Remember the initial direction even while WebView is answering the DOM check.
         if (!acceptDirection(event)) return false;
+        if (action == MotionEvent.ACTION_MOVE && !documentAllowed) return false;
         return super.onInterceptTouchEvent(event);
     }
 
@@ -79,8 +80,8 @@ final class ListSwipeRefreshLayout extends SwipeRefreshLayout {
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (blocked || event.getPointerCount() != 1 || event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN
                 || !eligibility.allowed()) { cancelGesture(event); return false; }
-        if (!documentAllowed && event.getActionMasked() != MotionEvent.ACTION_DOWN) return false;
         if (!acceptDirection(event)) return false;
+        if (!documentAllowed && event.getActionMasked() != MotionEvent.ACTION_DOWN) return false;
         return super.onTouchEvent(event);
     }
 

@@ -12,7 +12,7 @@
   var baseline = null, interacted = false, startedEarly = document.readyState === 'loading';
   var originals = new WeakMap(), activeComment = null, requestedComment = '', keyboardFocus = null;
   function textValue(element) {
-    return String(element.isContentEditable ? element.innerText : element.value || '');
+    return String(element.matches('input,textarea') ? element.value || '' : element.innerText);
   }
   function editorTarget(target) {
     if (!target || !target.closest) return null;
@@ -49,7 +49,7 @@
       if (!element || !element.getClientRects().length) return;
       present = true;
       // Read only. Never rewrite the site's editor or its upload/serialization fields.
-      fields.push([selector, element.isContentEditable ? element.innerHTML : String(element.value || '')]);
+      fields.push([selector, element.matches('input,textarea') ? String(element.value || '') : element.innerHTML]);
     });
     var files = [];
     if (document.querySelector('#writeForm, #comment_write,' + replySelector)) {
@@ -165,6 +165,7 @@
     if (pageKey(location.href) !== pageKey(expected)) return {state:'unknown'};
     if (!/^\/(?:write|modify|board|mini|person)\//.test(location.pathname)) return {state:'clean'};
     var current = editorSnapshot();
+    var writerPage = /^\/(?:(?:mini|person)\/)?(?:write|modify)\//.test(location.pathname);
     if (current.files) return {state:'dirty'};
     var replies = Array.from(document.querySelectorAll(replySelector)).filter(function (element) { return element.getClientRects().length; });
     if (replies.some(function (element) {
@@ -173,7 +174,7 @@
     })) return {state:'dirty'};
     if (!startedEarly && replies.some(function (element) { return textValue(element).trim(); })) return {state:'unknown'};
     if (!current.present) {
-      return {state:/^\/(?:write|modify)\//.test(location.pathname) ? 'unknown' : 'clean'};
+      return {state:writerPage ? 'unknown' : 'clean'};
     }
     var edit = /(?:^\/modify\/|\/modify\/)/.test(location.pathname) || /(?:^|[?&])(?:mode|action)=modify(?:&|$)/.test(location.search);
     if (edit && startedEarly && !interacted) baseline = current;
@@ -187,7 +188,7 @@
     if (body && body.querySelector('img,video,audio,iframe,canvas,object')) return {state:'dirty'};
     // Older WebView providers may install this helper after the user could type.
     // Do not call pre-existing text user-authored, but retain the navigation guard.
-    if (!startedEarly && !text.eligible && /^\/(?:write|modify)\//.test(location.pathname) && selectors.some(function (selector) {
+    if (!startedEarly && !text.eligible && writerPage && selectors.some(function (selector) {
       var element = document.querySelector(selector);
       return element && element.getClientRects().length && textValue(element).trim();
     })) return {state:'unknown'};
@@ -204,11 +205,12 @@
     if (!form) return '';
     var parent = form.closest('li[id]');
     var replyFields = ['reply_no', 'parent_no', 're_no', 'c_no', 'r_no', 'comment_no'];
-    var documentReply = form.id === 'comment_write' ? ['comment_no', 'reple_id'].map(function (id) {
+    var formId = form.getAttribute('id') || '';
+    var documentReply = formId === 'comment_write' ? ['comment_no', 'reple_id'].map(function (id) {
       var field = document.getElementById(id);
       return field ? String(field.value || '') : '';
     }) : [];
-    return JSON.stringify([form.id, form.getAttribute('onsubmit') || '', parent ? parent.id : '', documentReply, replyFields.map(function (name) {
+    return JSON.stringify([formId, form.getAttribute('onsubmit') || '', parent ? parent.id : '', documentReply, replyFields.map(function (name) {
       var field = form.querySelector('input[name="' + name + '"]');
       return field ? String(field.value || '') : '';
     })]);
@@ -236,8 +238,14 @@
   function restorableEditor(field, expected) {
     if (!onExpectedPage(expected) || !field || selectors.indexOf(field.selector) < 0 || typeof field.text !== 'string' || !field.text.trim()) return null;
     var element = document.querySelector(field.selector);
-    if (!element || !element.getClientRects().length || element.getAttribute('type') === 'password') return null;
-    if (field.context !== fieldContext(element)) return null;
+    if (!element || !element.getClientRects().length || element.getAttribute('type') === 'password' ||
+        element.matches(':disabled,[readonly]') || element.closest('[inert]') ||
+        !element.matches('input,textarea') && !element.isContentEditable) return null;
+    var context = fieldContext(element);
+    // Older versions serialized the writer's input named "id" as {}, retaining
+    // the rest of the context. Keep those saved drafts usable on this writer.
+    if (field.context !== context && !(element.closest('#writeForm') &&
+        field.context === context.replace(/^\["writeForm",/, '[{},'))) return null;
     if (element.id === 'comment_memo' && (!activeComment || activeComment.element !== element || activeComment.context !== field.context)) return null;
     if (textValue(element).trim() || element.isContentEditable && element.querySelector('img,video,audio,iframe,canvas,object,input')) return null;
     return element;

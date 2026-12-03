@@ -175,14 +175,15 @@ final class MediaImageOps {
         catch (IOException | SecurityException exception) { return false; }
     }
 
-    static void cleanup(Context context) {
+    static void cleanup(Context context, File pendingOutput) {
         try {
             File[] files = directory(context).listFiles(); if (files == null) return;
             long cutoff = System.currentTimeMillis() - 2L * 24 * 60 * 60 * 1000;
-            int checked = 0;
+            int deleted = 0;
             for (File file : files) {
-                if (checked++ >= 200) break;
-                if (file.isFile() && ownedFile(context, file) && file.lastModified() < cutoff) file.delete();
+                if (file.equals(pendingOutput) || file.lastModified() >= cutoff) continue;
+                if (file.isFile() && ownedFile(context, file) && file.delete()) deleted++;
+                if (deleted >= 200) break;
             }
         } catch (IOException | SecurityException ignored) { }
     }

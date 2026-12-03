@@ -23,7 +23,7 @@
 
   function supported() {
     return /^\/(?:board|mini|person)\/[A-Za-z0-9_]{1,80}(?:\/[1-9][0-9]{0,18})?\/?$/.test(location.pathname) ||
-      /^\/(?:write|modify)\/[A-Za-z0-9_]{1,80}(?:\/(?:modify\/)?[1-9][0-9]{0,18})?\/?$/.test(location.pathname) ||
+      /^\/(?:(?:mini|person)\/)?(?:write|modify)\/[A-Za-z0-9_]{1,80}(?:\/(?:modify\/)?[1-9][0-9]{0,18})?\/?$/.test(location.pathname) ||
       /^\/search(?:\/(?:search_main|gall_name|gall_content|movie))?\/?$/.test(location.pathname);
   }
   function active() {
@@ -167,6 +167,8 @@
     link.addEventListener('click', function (event) {
       // A pause or account/history change can race the last rendered frame.
       if (!active() || !supported() || location.href !== lastPage || account() !== lastAccount) event.preventDefault();
+      else if (window.MoaNotificationInbox && typeof window.MoaNotificationInbox.readPopup === 'function')
+        window.MoaNotificationInbox.readPopup(item);
       dismiss();
     });
     box.append(link, close); panel = box; updateTheme();

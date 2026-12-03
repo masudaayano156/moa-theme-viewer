@@ -3,12 +3,23 @@ package app.moa.client;
 import android.content.Context;
 import android.content.SharedPreferences;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Local presentation and writing options. These settings never contain account credentials. */
 public final class CommunityOptions {
     static final String PREFS = "moa_community_options";
     public static final int MAX_AFFIX_LENGTH = 2000;
+    static final int MAX_HIDDEN_HEADS = 256;
+    static final int MAX_HEAD_LENGTH = 256;
+    private static final Pattern HEAD_SPACES = Pattern.compile("[\\p{Z}\\t\\n\\x0B\\f\\r\\uFEFF]+");
     public static final String IMAGE_NORMAL = "normal", IMAGE_HIDE = "hide", IMAGE_TAP_GIF = "tap_gif";
     private static final int[] ACCENTS = {
             0xFF0B57D0, 0xFF1565C0, 0xFF0277BD, 0xFF00838F, 0xFF00695C, 0xFF107C41,
@@ -129,16 +140,7 @@ public final class CommunityOptions {
         try {
             URI uri = URI.create(value);
             if (!"https".equals(uri.getScheme()) || !"m.dcinside.com".equals(uri.getRawAuthority())) return "";
-            String rawPath = uri.getRawPath();
-            if (!rawPath.matches("/(?:board|mini|person)/[A-Za-z0-9_]{1,80}(?:/[1-9][0-9]{0,18})?/?")
-                    && !rawPath.matches("/(?:write|mini/write|person/write)/[A-Za-z0-9_]{1,80}/?")) return "";
-            String[] path = rawPath.split("/");
-            if (path.length >= 3 && ("board".equals(path[1]) || "mini".equals(path[1])
-                    || "person".equals(path[1]) || "write".equals(path[1]))) {
-                String id = path[2];
-                if ("write".equals(id) && path.length >= 4) id = path[3];
-                if (!"write".equals(id) && validGalleryId(id) && !id.isEmpty()) return id;
-            }
+            return UrlPolicy.galleryId(value);
         } catch (RuntimeException malformed) { }
         return "";
     }
@@ -153,6 +155,71 @@ public final class CommunityOptions {
                     .put("gifTapToPlay", IMAGE_TAP_GIF.equals(imageMode(context)));
             return object;
         } catch (Exception impossible) { return new JSONObject(); }
+    }
+
+    static String headFilterBoard(String url) {
+        if (!ImageRequestPolicy.isReadDocument(url)) return "";
+        String board = UrlPolicy.mobileBoardPath(URI.create(url).getRawPath());
+        return board == null ? "" : board;
+    }
+
+    static String normalizeHead(String value) {
+        if (value == null || value.length() > MAX_AFFIX_LENGTH) return "";
+        // Match the whitespace normalization of the visible label in the WebView.
+        String collapsed = HEAD_SPACES.matcher(value).replaceAll(" ");
+        if (!validAffix(collapsed)) return "";
+        String name = collapsed.trim();
+        return name.length() <= MAX_HEAD_LENGTH ? name : "";
+    }
+
+    static List<String> hiddenHeads(Context context, String boardPath) {
+        if (boardPath == null || !boardPath.equals(UrlPolicy.mobileBoardPath(boardPath))) return Collections.emptyList();
+        Set<?> stored;
+        try {
+            stored = preferences(context).getStringSet("hidden_heads:" + boardPath, Collections.emptySet());
+        } catch (ClassCastException malformed) {
+            return Collections.emptyList();
+        }
+        if (stored == null || stored.size() > MAX_HIDDEN_HEADS) return Collections.emptyList();
+        Set<String> names = new LinkedHashSet<>();
+        for (Object item : stored) {
+            if (!(item instanceof String)) continue;
+            String name = normalizeHead((String) item);
+            if (!name.isEmpty()) names.add(name);
+        }
+        List<String> result = new ArrayList<>(names);
+        Collections.sort(result);
+        return result;
+    }
+
+    static boolean setHiddenHeads(Context context, String boardPath, List<String> heads) {
+        if (boardPath == null || !boardPath.equals(UrlPolicy.mobileBoardPath(boardPath)) ||
+                heads == null || heads.size() > MAX_HIDDEN_HEADS) return false;
+        Set<String> names = new LinkedHashSet<>();
+        for (String head : heads) {
+            String name = normalizeHead(head);
+            if (name.isEmpty()) return false;
+            names.add(name);
+        }
+        String key = "hidden_heads:" + boardPath;
+        SharedPreferences.Editor edit = preferences(context).edit();
+        if (names.isEmpty()) edit.remove(key);
+        else edit.putStringSet(key, names);
+        edit.apply();
+        return true;
+    }
+
+    static JSONObject webConfigForPage(Context context, String url) {
+        return addHeadFilterConfig(webConfig(context, UrlPolicy.galleryId(url)), context, url);
+    }
+
+    static JSONObject addHeadFilterConfig(JSONObject config, Context context, String url) {
+        String board = headFilterBoard(url);
+        try {
+            config.put("hiddenHeadsBoard", board);
+            config.put("hiddenHeads", new JSONArray(hiddenHeads(context, board)));
+        } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
+        return config;
     }
 
     private static Affixes readAffixes(SharedPreferences prefs, String key) {

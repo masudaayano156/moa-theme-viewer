@@ -262,8 +262,10 @@ public final class CommunityStore {
         try {
             URI uri = URI.create(value);
             if (!"https".equals(uri.getScheme()) || !"m.dcinside.com".equals(uri.getRawAuthority())
-                    || !uri.getRawPath().matches("/(?:board|mini|person)/[A-Za-z0-9_]{1,80}/[1-9][0-9]{0,18}")) return null;
-            return "https://m.dcinside.com" + uri.getRawPath();
+                    || !uri.getRawPath().matches("/(?:board|mini|person)/[A-Za-z0-9_]{1,80}/[1-9][0-9]{0,18}/?")
+                    || !ImageRequestPolicy.isReadDocument(value)) return null;
+            String path = uri.getRawPath();
+            return "https://m.dcinside.com" + (path.endsWith("/") ? path.substring(0, path.length() - 1) : path);
         } catch (RuntimeException malformed) { return null; }
     }
 

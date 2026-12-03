@@ -35,6 +35,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -54,7 +55,7 @@ public final class MediaToolsActivity extends Activity {
     private volatile int generation;
     private volatile boolean destroyed;
     private Future<?> task;
-    private boolean standalone, singlePhoto, allowGif, busy, updating;
+    private boolean standalone, singlePhoto, allowGif, busy, pickingImages, updating;
     private int selected, formatIndex, delayIndex = 2;
     private boolean loop = true;
     private Bitmap previewBitmap;
@@ -73,7 +74,7 @@ public final class MediaToolsActivity extends Activity {
         if (images != null && images.size() <= MediaImageOps.MAX_SELECTION) {
             for (Uri uri : images) {
                 if (!MediaImageOps.validInput(uri)) { accepted.clear(); break; }
-                accepted.add(uri);
+                if (!containsDocument(context, accepted, uri)) accepted.add(uri);
             }
         }
         intent.putParcelableArrayListExtra(EXTRA_INPUT, accepted);
@@ -126,8 +127,11 @@ public final class MediaToolsActivity extends Activity {
             delayIndex = Math.max(0, Math.min(4, state.getInt("delay", 2))); loop = state.getBoolean("loop", true);
             String pending = state.getString("pendingOutput");
             if (pending != null) { File file = new File(pending); if (MediaImageOps.ownedFile(this, file) && file.isFile()) { pendingOutput = file; pendingMime = state.getString("pendingMime"); } }
+            busy = pendingOutput != null;
+            pickingImages = state.getBoolean("pickingImages");
         }
-        buildUi(); MediaImageOps.cleanup(this); refreshControls();
+        buildUi(); MediaImageOps.cleanup(this, pendingOutput); refreshControls();
+        if (pendingOutput != null) status.setText("저장할 위치를 선택해 주세요.");
         if (sources.isEmpty() && state == null) chooseImages();
         else if (!sources.isEmpty() && pendingOutput == null) renderPreview();
         if (state != null) {
@@ -193,7 +197,7 @@ public final class MediaToolsActivity extends Activity {
     }
     private Button button(String text, Runnable action) {
         Button button = new Button(this); button.setText(text); button.setAllCaps(false); button.setTextColor(colors.accent);
-        button.setBackgroundTintList(ColorStateList.valueOf(colors.tint)); button.setMinimumHeight(dp(48)); button.setOnClickListener(view -> { if (!busy || !controls.contains(button)) action.run(); });
+        button.setBackgroundTintList(ColorStateList.valueOf(colors.tint)); button.setMinimumHeight(dp(48)); button.setOnClickListener(view -> { if (view.isEnabled()) action.run(); });
         controls.add(button); return button;
     }
     private LinearLayout row(View first, View second) {
@@ -217,13 +221,14 @@ public final class MediaToolsActivity extends Activity {
 
     private void refreshControls() {
         boolean hasImage = !sources.isEmpty();
-        for (View view : controls) view.setEnabled(!busy);
-        addPhotos.setEnabled(!busy && sources.size() < MediaImageOps.MAX_SELECTION);
-        removePhoto.setEnabled(!busy && hasImage);
-        previous.setEnabled(!busy && hasImage && selected > 0); earlier.setEnabled(previous.isEnabled());
-        next.setEnabled(!busy && hasImage && selected < sources.size() - 1); later.setEnabled(next.isEnabled());
-        rotate.setEnabled(!busy && hasImage); reset.setEnabled(!busy && hasImage); crop.setEnabled(!busy && hasImage); size.setEnabled(!busy && hasImage); photoOutput.setEnabled(!busy && hasImage);
-        if (gifOutput != null) gifOutput.setEnabled(!busy && sources.size() >= 2);
+        boolean editable = !busy && !pickingImages;
+        for (View view : controls) view.setEnabled(editable);
+        addPhotos.setEnabled(editable && sources.size() < MediaImageOps.MAX_SELECTION);
+        removePhoto.setEnabled(editable && hasImage);
+        previous.setEnabled(editable && hasImage && selected > 0); earlier.setEnabled(previous.isEnabled());
+        next.setEnabled(editable && hasImage && selected < sources.size() - 1); later.setEnabled(next.isEnabled());
+        rotate.setEnabled(editable && hasImage); reset.setEnabled(editable && hasImage); crop.setEnabled(editable && hasImage); size.setEnabled(editable && hasImage); photoOutput.setEnabled(editable && hasImage);
+        if (gifOutput != null) gifOutput.setEnabled(editable && sources.size() >= 2);
         imageNumber.setText(hasImage ? (selected + 1) + " / " + sources.size() + "번째 사진" : "선택한 사진이 없어요");
         updating = true;
         if (hasImage) { MediaImageOps.Edit edit = edits.get(selected); crop.setSelection(edit.crop); size.setSelection(edit.edge == 1280 ? 0 : 1); }
@@ -243,12 +248,18 @@ public final class MediaToolsActivity extends Activity {
     }
 
     private void chooseImages() {
-        if (busy || sources.size() >= MediaImageOps.MAX_SELECTION) return;
+        if (busy || pickingImages || sources.size() >= MediaImageOps.MAX_SELECTION) return;
+        pickingImages = true;
+        refreshControls();
         selectionNotice.setVisibility(View.GONE);
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try { startActivityForResult(intent, PICK_IMAGES); }
-        catch (RuntimeException exception) { showSelectionNotice("사진 선택 앱을 열 수 없어요."); }
+        catch (RuntimeException exception) {
+            pickingImages = false;
+            refreshControls();
+            showSelectionNotice("사진 선택 앱을 열 수 없어요.");
+        }
     }
 
     private void showSelectionNotice(String message) {
@@ -325,9 +336,16 @@ public final class MediaToolsActivity extends Activity {
                 String mime = gif ? "image/gif" : photoFormat == 1 ? "image/png" : "image/jpeg";
                 runOnUiThread(() -> {
                     if (destroyed || generation != id) { deleteOwn(results); return; }
-                    busy = false; refreshControls();
-                    if (standalone) { pendingOutput = results.get(0); pendingMime = mime; saveDocument(); }
-                    else returnFiles(results, mime);
+                    if (standalone) {
+                        pendingOutput = results.get(0);
+                        pendingMime = mime;
+                        status.setText("저장할 위치를 선택해 주세요.");
+                        saveDocument();
+                    } else {
+                        busy = false;
+                        refreshControls();
+                        returnFiles(results, mime);
+                    }
                 });
             } catch (IOException | RuntimeException | OutOfMemoryError exception) { showError(id, "처리하지 못했어요. 사진 수나 크기를 줄인 뒤 다시 시도해주세요."); }
             finally { if (!complete) deleteOwn(results); }
@@ -366,21 +384,25 @@ public final class MediaToolsActivity extends Activity {
         } catch (IOException | RuntimeException exception) { status.setText("편집한 파일을 연결하지 못했어요. 다시 시도해주세요."); deleteOwn(files); }
     }
     private void saveDocument() {
-        if (pendingOutput == null || !MediaImageOps.ownedFile(this, pendingOutput)) return;
+        if (!MediaImageOps.ownedFile(this, pendingOutput) || !pendingOutput.isFile()) {
+            discardPendingOutput();
+            finishDocumentSave("편집한 파일을 찾을 수 없어요. 다시 저장해 주세요.");
+            return;
+        }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(pendingMime)
                 .putExtra(Intent.EXTRA_TITLE, pendingMime.equals("image/gif") ? "moa-animation.gif" : pendingMime.equals("image/png") ? "moa-edited.png" : "moa-edited.jpg");
         try { startActivityForResult(intent, SAVE_DOCUMENT); }
         catch (RuntimeException exception) { discardPendingOutput(); finishDocumentSave("파일 저장 앱을 열 수 없어요."); }
     }
 
-    private boolean isSelectedOriginal(Uri destination) {
-        if (sources.contains(destination)) return true;
-        if (!DocumentsContract.isDocumentUri(this, destination)) return false;
-        String documentId = DocumentsContract.getDocumentId(destination);
-        for (Uri source : sources) {
+    private static boolean containsDocument(Context context, List<Uri> selected, Uri candidate) {
+        if (selected.contains(candidate)) return true;
+        if (selected.isEmpty() || !DocumentsContract.isDocumentUri(context, candidate)) return false;
+        String documentId = DocumentsContract.getDocumentId(candidate);
+        for (Uri source : selected) {
             // Both single and tree document URIs end with the provider's opaque document ID.
-            if (destination.getAuthority().equals(source.getAuthority()) && documentId.equals(source.getLastPathSegment())
-                    && DocumentsContract.isDocumentUri(this, source)) return true;
+            if (candidate.getAuthority().equals(source.getAuthority()) && documentId.equals(source.getLastPathSegment())
+                    && DocumentsContract.isDocumentUri(context, source)) return true;
         }
         return false;
     }
@@ -389,7 +411,7 @@ public final class MediaToolsActivity extends Activity {
         if (!MediaImageOps.validInput(destination) || pendingOutput == null || !MediaImageOps.ownedFile(this, pendingOutput)) {
             discardPendingOutput(); finishDocumentSave("저장 위치를 확인하지 못했어요."); return;
         }
-        if (isSelectedOriginal(destination)) {
+        if (containsDocument(this, sources, destination)) {
             discardPendingOutput(); finishDocumentSave("선택한 원본 사진과 다른 파일에 저장해주세요."); return;
         }
         File source = pendingOutput; pendingOutput = null; copyingOutput = source; int id = newOperation(); busy = true; refreshControls(); status.setText("새 파일로 저장하고 있어요.");
@@ -442,7 +464,10 @@ public final class MediaToolsActivity extends Activity {
             else { discardPendingOutput(); finishDocumentSave("파일 저장을 취소했어요."); }
             return;
         }
-        if (request != PICK_IMAGES || result != RESULT_OK || data == null || busy) return;
+        if (request != PICK_IMAGES) return;
+        pickingImages = false;
+        refreshControls();
+        if (result != RESULT_OK || data == null || busy) return;
         ClipData clip = data.getClipData();
         if (clip == null && data.getData() == null) return;
         int count = clip == null ? 1 : clip.getItemCount();
@@ -458,7 +483,7 @@ public final class MediaToolsActivity extends Activity {
                 showSelectionNotice("선택한 사진의 위치를 확인하지 못했어요.");
                 return;
             }
-            if (sources.contains(uri) || additions.contains(uri)) continue;
+            if (containsDocument(this, sources, uri) || containsDocument(this, additions, uri)) continue;
             additions.add(uri);
         }
         if (additions.size() > remaining) {
@@ -481,7 +506,8 @@ public final class MediaToolsActivity extends Activity {
         state.putParcelableArrayList("images", new ArrayList<>(sources)); int[] values = new int[edits.size() * 3];
         for (int i = 0; i < edits.size(); i++) { MediaImageOps.Edit edit = edits.get(i); values[i * 3] = edit.turns; values[i * 3 + 1] = edit.crop; values[i * 3 + 2] = edit.edge; }
         state.putIntArray("edits", values); state.putInt("selected", selected); state.putInt("format", formatIndex); state.putInt("delay", delayIndex);
-        state.putBoolean("loop", loop); state.putBoolean("busy", busy);
+        state.putBoolean("loop", loop); state.putBoolean("busy", busy && pendingOutput == null);
+        state.putBoolean("pickingImages", pickingImages);
         if (selectionNotice.getVisibility() == View.VISIBLE) state.putString("notice", selectionNotice.getText().toString());
         if (pendingOutput != null) { state.putString("pendingOutput", pendingOutput.getAbsolutePath()); state.putString("pendingMime", pendingMime); }
         super.onSaveInstanceState(state);

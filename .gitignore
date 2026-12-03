@@ -211,3 +211,14 @@
 !/verification/reports/v0.9.4-ci.json
 !/verification/reports/v0.9.4-codeql.json
 !/verification/reports/v0.9.4-ai-review.json
+!/verification/releases/v0.9.5.json
+!/verification/reports/v0.9.5-apk.json
+!/verification/reports/v0.9.5-rebuild.json
+!/verification/reports/v0.9.5-review.json
+!/verification/reports/v0.9.5-secret-exclusion.json
+!/verification/reports/v0.9.5-virustotal.json
+!/verification/reports/v0.9.5-dependencies.cdx.json
+!/verification/reports/v0.9.5-dependencies-osv.json
+!/verification/reports/v0.9.5-ci.json
+!/verification/reports/v0.9.5-codeql.json
+!/verification/reports/v0.9.5-ai-review.json
