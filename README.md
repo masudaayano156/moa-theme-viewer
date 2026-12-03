@@ -14,6 +14,8 @@ VirusTotal 검사 결과는 2026-12-03 21:38:45 KST 기준 악성 탐지 0개, �
 
 GitHub에서도 배포 APK를 다시 내려받아 검증했습니다. [실행 기록](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/47108335571)
 
+[AI 검토용 텍스트 다운로드](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.5/moa-0.9.5-ai-security-review.txt) · [검토 파일 해시](verification/reports/v0.9.5-ai-review.json)
+
 ## 기능
 
 - 메일함(Gmail 참고)·X·인스타그램·엑셀·네이버 카페·E-book·매거진 스타일. 표시 이름을 바꿔도 기존 테마 설정과 저장한 페이지는 유지됩니다.

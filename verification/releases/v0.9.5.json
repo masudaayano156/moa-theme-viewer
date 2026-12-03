@@ -47,5 +47,20 @@
     "github_cli_attestation_verified": true,
     "scope": "GitHub verified the public APK identity, signatures, source metadata and all packaged entries.",
     "bit_exact_reproduction": false
+  },
+  "ai_review_bundle": {
+    "filename": "moa-0.9.5-ai-security-review.txt",
+    "format": "UTF-8 plain text",
+    "bytes": 1112284,
+    "sha256": "c98bc19ca30b7c217788e4d8d147c1c57a8606b45d6c32cbeb31f5dbe13c26bb",
+    "url": "https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.5/moa-0.9.5-ai-security-review.txt",
+    "code_commit": "d158f95794c21b1ab5511320ed9de3be3ad7de6b",
+    "evidence_commit": "74b2e209de1d58124da50e7c2624cd2cc2706d80",
+    "first_party_app_files": 72,
+    "embedded_sections": 110,
+    "decoded_apk_manifest_included": true,
+    "third_party_full_sources_included": false,
+    "full_dex_decompilation_included": false,
+    "scope": "AI review aid for the identified APK. Includes the fixed public source, decoded manifest, permissions, security findings and actual verification results."
   }
 }
