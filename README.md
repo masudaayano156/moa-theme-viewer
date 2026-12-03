@@ -1,20 +1,16 @@
 # 모아 — 커뮤니티 테마 뷰어
 
-**[모아 0.9.4 미리보기 APK 다운로드](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.4/moa-0.9.4.apk)** · [릴리스와 체크섬](https://github.com/masudaayano156/moa-theme-viewer/releases/tag/v0.9.4) · [버전별 변경 이력](CHANGELOG.md)
+**[모아 0.9.5 미리보기 APK 다운로드](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.5/moa-0.9.5.apk)** · [릴리스와 체크섬](https://github.com/masudaayano156/moa-theme-viewer/releases/tag/v0.9.5) · [버전별 변경 이력](CHANGELOG.md)
 
 Android 8.0 이상에서 설치할 수 있는 비공식 디시인사이드 테마 뷰어입니다. 기존 사용자는 앱을 삭제하지 않고 업데이트할 수 있습니다.
 
 모아는 디시인사이드 및 테마 디자인에 참고한 서비스와 독립적으로 개발합니다. 디시인사이드 원본 글·댓글·작성 기능을 선택한 화면 스타일로 이용할 수 있습니다.
 
-0.9.4에서는 사람 확인 칸이 보이지 않을 때 댓글 등록이 막히던 문제와 게시글 삭제 확인창의 터치를 수정했습니다. 댓글 등록 결과를 확인할 수 없거나 목록 갱신에 실패하면 화면에 안내합니다. [전체 변경 이력](CHANGELOG.md)
+갤러리에서 **메뉴 → 말머리 숨기기**를 열고 숨길 말머리를 선택한 뒤 **적용**하세요. 이 갤러리의 글 목록과 본문 아래 목록에 적용되며, 체크를 풀면 즉시 복원됩니다. 0.9.5에서는 본문 하단 광고와 빈 공간, 검색과 글쓰기, 초안 및 사진 저장 문제도 수정했습니다. [전체 변경 이력](CHANGELOG.md)
 
-APK SHA-256은 `b20522b7832fe5016100f8e36e81d2cec1df6d0e4d4866e1d343f34d096a1e81`입니다. [파일 확인 방법](VERIFY.md) · [휴대폰 권한과 용도](PERMISSIONS.md) · [개인정보 안내](PRIVACY.md)
+APK SHA-256은 `438cae61eb89a91e2c35fb29c20024d1eb8109f28d1e90777b49be58ea9fa991`입니다. [파일 확인 방법](VERIFY.md) · [휴대폰 권한과 용도](PERMISSIONS.md) · [개인정보 안내](PRIVACY.md)
 
-VirusTotal 검사 결과는 2026-12-01 10:58:33 KST 기준 악성 탐지 0개, 미탐지 66개, 형식 미지원 6개, 시간 초과 0개입니다. [VirusTotal 원본](https://www.virustotal.com/gui/file/b20522b7832fe5016100f8e36e81d2cec1df6d0e4d4866e1d343f34d096a1e81) · [검증 자료](verification/README.md)
-
-GitHub에서도 배포 APK를 다시 내려받아 검증했습니다. [실행 기록](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/46557989584)
-
-[AI 검토용 텍스트 다운로드](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.4/moa-0.9.4-ai-security-review.txt) · [검토 파일 해시](verification/reports/v0.9.4-ai-review.json)
+VirusTotal 검사 결과는 2026-12-03 21:38:45 KST 기준 악성 탐지 0개, 미탐지 66개, 형식 미지원 7개, 시간 초과 0개입니다. [VirusTotal 원본](https://www.virustotal.com/gui/file/438cae61eb89a91e2c35fb29c20024d1eb8109f28d1e90777b49be58ea9fa991) · [검증 자료](verification/README.md)
 
 ## 기능
 
@@ -22,6 +18,7 @@ GitHub에서도 배포 APK를 다시 내려받아 검증했습니다. [실행 �
 - 테마별로 별도의 목록 템플릿과 홈·탐색 구조를 사용합니다. 메일함의 라벨 서랍·작성 버튼, X의 피드, 인스타그램의 사진·캡션 배치, 엑셀의 수식 표시줄·셀 격자, 네이버 카페의 원형 즐겨찾기, E-book 책장과 목차를 제공합니다.
 - 본문·댓글·작성 화면도 테마별 읽기·대화·작성 구조를 사용하며 원본 입력 요소는 유지합니다.
 - 원본 폼과 링크를 유지하는 목록·본문·작성·댓글 화면 구성. 검색은 모바일 화면에서 열고 검색 결과의 게시판도 현재 테마를 이어서 적용합니다. 게시글 목록과 본문 맨 위에서 아래로 당겨 새로고침합니다. 작성 중인 댓글·답글이 있으면 이동 확인을 거칩니다.
+- 갤러리별 말머리 숨기기를 지원합니다. 메뉴에서 체크한 말머리의 글을 원본 보기와 일곱 테마의 목록에서 숨기며, 체크를 풀면 다시 표시합니다.
 - 엑셀 스타일은 600px 이상에서 분류·제목·작성자·댓글·조회 열을 나누며, 좁은 화면에서는 제목 위에 분류를 표시합니다.
 - 사용자 계정의 즐겨찾기와 기기에 직접 저장한 페이지. 기본 커뮤니티 추천이나 특정 게시판 바로가기는 포함하지 않습니다.
 - 테마별 표시 이름·마크, 글자 크기, 다크 모드, 창 크기 변경 대응. 화면 이름과 배치는 테마 표현이며 실제 기능은 연결한 커뮤니티에서 처리됩니다.

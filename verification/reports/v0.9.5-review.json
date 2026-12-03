@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "version": "0.9.5",
+  "source_commit": "d158f95794c21b1ab5511320ed9de3be3ad7de6b",
+  "review_date": "2026-12-03",
+  "review_type": "Developer regression results and public release build checks.",
+  "android_jvm_regression": {
+    "tests": 755,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "web_regression": {
+    "tests": 320,
+    "failures": 0,
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "android_emulator_instrumentation": {
+    "tests": 9,
+    "result": "pass"
+  },
+  "android_lint_errors": 0,
+  "android_lint_warnings": 0,
+  "current_public_release_lint": {
+    "errors": 0,
+    "warnings": 0,
+    "informational": 0
+  },
+  "external_antivirus_report": "verification/reports/v0.9.5-virustotal.json",
+  "regression_scope": "Developer tests ran on the working production implementation using local test doubles and fixtures. The public checkout was built, linted and independently rebuilt. Published evidence includes aggregate results.",
+  "limitations": [
+    "Runtime tests cover simulated service and WebView interactions. Real-account operations and third-party server behavior are outside their scope.",
+    "The public release lint and APK checks used the fixed source commit. Developer regression data and test fixtures are private."
+  ]
+}
