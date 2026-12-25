@@ -1,20 +1,16 @@
 # 모아 — 커뮤니티 테마 뷰어
 
-**[모아 0.9.5 미리보기 APK 다운로드](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.5/moa-0.9.5.apk)** · [릴리스와 체크섬](https://github.com/masudaayano156/moa-theme-viewer/releases/tag/v0.9.5) · [버전별 변경 이력](CHANGELOG.md)
+**[모아 0.9.6 미리보기 APK 다운로드](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.6/moa-0.9.6.apk)** · [릴리스와 체크섬](https://github.com/masudaayano156/moa-theme-viewer/releases/tag/v0.9.6) · [버전별 변경 이력](CHANGELOG.md)
 
 Android 8.0 이상에서 설치할 수 있는 비공식 디시인사이드 테마 뷰어입니다. 기존 사용자는 앱을 삭제하지 않고 업데이트할 수 있습니다.
 
 모아는 디시인사이드 및 테마 디자인에 참고한 서비스와 독립적으로 개발합니다. 디시인사이드 원본 글·댓글·작성 기능을 선택한 화면 스타일로 이용할 수 있습니다.
 
-갤러리에서 **메뉴 → 말머리 숨기기**를 열고 숨길 말머리를 선택한 뒤 **적용**하세요. 이 갤러리의 글 목록과 본문 아래 목록에 적용되며, 체크를 풀면 즉시 복원됩니다. 0.9.5에서는 본문 하단 광고와 빈 공간, 검색과 글쓰기, 초안 및 사진 저장 문제도 수정했습니다. [전체 변경 이력](CHANGELOG.md)
+0.9.6에서는 댓글·답글 등록 시 Cloudflare 사람 확인(Turnstile)이 Closed Shadow DOM으로 표시되거나 등록 버튼 연타로 확인창이 사라지던 문제를 수정했습니다. 여러 줄 이용자 메모, 말머리 없는 갤러리 익명 작성자 처리, 디시 검색 한글 주소 복원, 이미지 저장 안정성과 사진 편집 다크 모드 등 전반적인 버그도 함께 고쳤습니다. [전체 변경 이력](CHANGELOG.md)
 
-APK SHA-256은 `438cae61eb89a91e2c35fb29c20024d1eb8109f28d1e90777b49be58ea9fa991`입니다. [파일 확인 방법](VERIFY.md) · [휴대폰 권한과 용도](PERMISSIONS.md) · [개인정보 안내](PRIVACY.md)
+APK SHA-256은 `9181a343cc4167ddc62ecb380086acec629d414aff4a34e810cd18298701f4f2`입니다. [파일 확인 방법](VERIFY.md) · [휴대폰 권한과 용도](PERMISSIONS.md) · [개인정보 안내](PRIVACY.md)
 
-VirusTotal 검사 결과는 2026-12-03 21:38:45 KST 기준 악성 탐지 0개, 미탐지 66개, 형식 미지원 7개, 시간 초과 0개입니다. [VirusTotal 원본](https://www.virustotal.com/gui/file/438cae61eb89a91e2c35fb29c20024d1eb8109f28d1e90777b49be58ea9fa991) · [검증 자료](verification/README.md)
-
-GitHub에서도 배포 APK를 다시 내려받아 검증했습니다. [실행 기록](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/47108335571)
-
-[AI 검토용 텍스트 다운로드](https://github.com/masudaayano156/moa-theme-viewer/releases/download/v0.9.5/moa-0.9.5-ai-security-review.txt) · [검토 파일 해시](verification/reports/v0.9.5-ai-review.json)
+VirusTotal 검사 결과는 2026-12-25 22:00:57 KST 기준 악성 탐지 0개, 미탐지 67개, 형식 미지원 6개, 시간 초과 0개, 엔진 오류 1개입니다. [VirusTotal 원본](https://www.virustotal.com/gui/file/9181a343cc4167ddc62ecb380086acec629d414aff4a34e810cd18298701f4f2) · [검증 자료](verification/README.md)
 
 ## 기능
 

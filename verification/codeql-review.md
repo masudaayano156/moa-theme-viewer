@@ -2,6 +2,10 @@
 
 CodeQL의 작업 성공은 분석이 실행됐다는 뜻이며 **경고가 0개라는 뜻이 아닙니다.** 이 문서는 AI 지원 코드 검토이며 독립 기관의 보안 인증이 아닙니다. 경고를 일괄 숨기거나 무시 처리하지 않습니다.
 
+## 0.9.6 검사 결과
+
+0.9.6 소스의 Java/Kotlin 분석 결과는 16건, JavaScript/TypeScript 분석 결과는 0건입니다. 같은 커밋의 열린 CodeQL 경고 16건(high 16건)에 대해 관련 코드와 입력 검사, 남은 신뢰 조건을 검토했습니다. [Java/Kotlin 검사](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/51788627210/job/160104541788) · [JavaScript/TypeScript 검사](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/51788627210/job/160104541616) · [경고별 위치와 검토](reports/v0.9.6-codeql.json)
+
 ## 0.9.5 검사 결과
 
 0.9.5 소스의 Java/Kotlin 분석 결과는 15건, JavaScript/TypeScript 분석 결과는 0건입니다. 같은 커밋의 열린 CodeQL 경고 15건(high 15건)에 대해 관련 코드와 입력 검사, 남은 신뢰 조건을 검토했습니다. [Java/Kotlin 검사](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/47105813124/job/144251198014) · [JavaScript/TypeScript 검사](https://github.com/masudaayano156/moa-theme-viewer/actions/runs/47105813124/job/144251197532) · [경고별 위치와 검토](reports/v0.9.5-codeql.json)

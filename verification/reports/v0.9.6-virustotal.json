@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "version": "0.9.6",
+  "apk_sha256": "9181a343cc4167ddc62ecb380086acec629d414aff4a34e810cd18298701f4f2",
+  "observed_at_utc": "2026-12-25T13:03:56.063117+00:00",
+  "status": "completed",
+  "source": "VirusTotal public file report",
+  "url": "https://www.virustotal.com/gui/file/9181a343cc4167ddc62ecb380086acec629d414aff4a34e810cd18298701f4f2",
+  "scope": "Point-in-time engine results for this exact signed APK. Some engines cannot evaluate Android packages.",
+  "analysis_date_utc": "2026-12-25T13:00:57Z",
+  "malicious_detections": 0,
+  "suspicious_engines": 0,
+  "undetected_engines": 67,
+  "unsupported_engines": 6,
+  "timeout_engines": 0,
+  "failure_engines": 1,
+  "note": "1 engine (DeepInstinct) reported Failure with no verdict; 6 engines reported Unable to process file type. Neither is counted as undetected."
+}
