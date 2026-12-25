@@ -1,0 +1,176 @@
+{
+  "schema": 1,
+  "version": "0.9.6",
+  "apk_sha256": "9181a343cc4167ddc62ecb380086acec629d414aff4a34e810cd18298701f4f2",
+  "build_source_commit": "5bc5ce22ec036d649b560b29f324c66c91e9287a",
+  "verification_tool_commit": "b3380e7b2e1a081a12a1e041ddfb98aa3e4893fd",
+  "observed_at_utc": "2026-12-25T13:06:46.299979+00:00",
+  "verification_workflow": "https://github.com/masudaayano156/moa-theme-viewer/actions/runs/51789459279",
+  "verification_result": "success",
+  "source_analysis_workflow": "https://github.com/masudaayano156/moa-theme-viewer/actions/runs/51788627210",
+  "source_analysis_result": "success",
+  "verification_run_attempt": 1,
+  "custom_verification_attestation_published": true,
+  "github_cli_attestation_verify_step": "success",
+  "attestation_predicate_type": "https://github.com/masudaayano156/moa-theme-viewer/verification/apk/v1",
+  "bit_exact_reproduction": false,
+  "jobs": [
+    {
+      "name": "Read-only APK identity and source rebuild",
+      "id": 160107176858,
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Read verification tools and release manifest from main",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install the matching public Android SDK packages",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Validate version and download the reviewed public APK",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Checkout the exact reviewed APK source commit",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify identity, rebuild source and report entry and container comparisons separately",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Upload only sanitized verification reports and runtime SBOM",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Checkout the exact reviewed APK source commit",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Read verification tools and release manifest from main",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "name": "Attest the verification result, not APK build provenance",
+      "id": 160107681506,
+      "conclusion": "success",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Download the reports from this successful verification job",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Revalidate reports and form a custom verification predicate",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Publish the custom verification attestation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Download the public subject again for signature verification",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify the published attestation with GitHub CLI",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "sanitized_report_artifact": {
+    "id": 17849877602,
+    "name": "release-verification-v0.9.6",
+    "bytes": 8977,
+    "sha256": "a589e0a28a2a41d9aec865bfd142521793886356b669ce7e35b03c44524bfbbc",
+    "download_digest_verified": true,
+    "files": [
+      "apk-identity.json",
+      "comparison.json",
+      "dependencies.cdx.json",
+      "verification.json"
+    ]
+  },
+  "artifact_report_checks": {
+    "version": "0.9.6",
+    "apk_bytes": 1227142,
+    "apk_sha256": "9181a343cc4167ddc62ecb380086acec629d414aff4a34e810cd18298701f4f2",
+    "source_commit": "5bc5ce22ec036d649b560b29f324c66c91e9287a",
+    "verification_tool_commit": "b3380e7b2e1a081a12a1e041ddfb98aa3e4893fd",
+    "signature_verified": true,
+    "certificate_sha256": "d425e1a47b90276aefb8d8ae1617fd44b0528113be25712faea20079b1211993",
+    "embedded_revision_matches_source": true,
+    "reference_entry_count": 99,
+    "rebuilt_entry_count": 99,
+    "identical_entry_count": 99,
+    "all_zip_entry_bytes_equal": true,
+    "exact_bytes_equal_after_removing_only_signing_block": false,
+    "missing_entries": [],
+    "added_entries": [],
+    "changed_entries": [],
+    "ignored_entries": [],
+    "runtime_dependency_components": 16,
+    "result": "content_verified_container_differs"
+  },
+  "limitations": [
+    "The attestation covers independent checks of the existing locally signed APK. The original signing and production build happened outside GitHub Actions.",
+    "Source analysis does not establish zero CodeQL findings. Consult the version-specific CodeQL report."
+  ]
+}
