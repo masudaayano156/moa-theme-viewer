@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "version": "0.9.6",
+  "result": "pass",
+  "filename": "moa-0.9.6-ai-security-review.txt",
+  "bytes": 1139254,
+  "sha256": "150ca8b22280eae491e648265e9b9a5a5c9c0d999f5f0b0466b932e82a26d57e",
+  "apk_sha256": "9181a343cc4167ddc62ecb380086acec629d414aff4a34e810cd18298701f4f2",
+  "source_commit": "5bc5ce22ec036d649b560b29f324c66c91e9287a",
+  "evidence_commit": "3e1352863e13c971c995be41e05a48ad7cd9c075",
+  "first_party_source_count": 72,
+  "section_count": 110,
+  "scope": "Checked section hashes, source and evidence origins, decoded manifest, APK identity, and limited project-private value patterns."
+}
