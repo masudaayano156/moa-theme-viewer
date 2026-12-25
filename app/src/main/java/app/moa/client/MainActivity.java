@@ -80,6 +80,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
     private final ArrayList<Favorite> accountFavorites = new ArrayList<>();
     private String accountState = "loading";
     private AlertDialog adaptiveDialog;
+    private AlertDialog auxiliaryDialog;
     private AlertDialog mailDrawer;
     private Runnable rebuildDialog;
     private boolean launcherChangePending;
@@ -97,6 +98,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
         // durable preferences are authoritative if that change was interrupted.
         if (!LauncherIdentity.setTheme(this, theme, matchLauncher)) {
             primaryError = LauncherIdentity.getLastError();
+            toast(primaryError);
         }
         colors = selectedPalette();
         loadFavorites();
@@ -709,7 +711,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
             stateAction = "원본 즐겨찾기";
         } else if ("error".equals(accountState)) {
             stateTitle = "즐겨찾기를 불러오지 못했어요";
-            stateBody = "인터넷 연결을 확인한 뒤 위의 새로고침을 눌러주세요.";
+            stateBody = "인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
         }
         TextView emptyTitle = text(stateTitle, 16, colors.text, true);
         emptyTitle.setLineSpacing(dp(3), 1f);
@@ -718,12 +720,25 @@ public final class MainActivity extends Activity implements BrowserController.Li
         emptyBody.setPadding(0, dp(11), 0, dp(19));
         emptyBody.setLineSpacing(dp(3), 1f);
         empty.addView(emptyBody);
-        TextView login = text(stateAction, 13, colors.onAccent, true);
+        if ("error".equals(accountState)) {
+            TextView retry = text("다시 시도", 13, colors.onAccent, true);
+            retry.setContentDescription("다시 시도");
+            retry.setGravity(Gravity.CENTER);
+            retry.setMinHeight(dp(48));
+            retry.setPadding(dp(10), dp(10), dp(10), dp(10));
+            retry.setBackground(round(colors.accent, 13, Color.TRANSPARENT));
+            retry.setOnClickListener(v -> browser.refreshAccountFavorites());
+            LinearLayout.LayoutParams retryParams = new LinearLayout.LayoutParams(-1, -2);
+            retryParams.bottomMargin = dp(8);
+            empty.addView(retry, retryParams);
+        }
+        TextView login = text(stateAction, 13, "error".equals(accountState) ? colors.accent : colors.onAccent, true);
         login.setContentDescription(stateAction);
         login.setGravity(Gravity.CENTER);
         login.setMinHeight(dp(48));
         login.setPadding(dp(10), dp(10), dp(10), dp(10));
-        login.setBackground(round(colors.accent, 13, Color.TRANSPARENT));
+        login.setBackground(round("error".equals(accountState) ? colors.tint : colors.accent, 13,
+                "error".equals(accountState) ? colors.border : Color.TRANSPARENT));
         boolean opensAccountFavorites = "emptyOrUnavailable".equals(accountState);
         login.setOnClickListener(v -> { if (opensAccountFavorites) openAccountFavorites(); else openLogin(); });
         empty.addView(login, new LinearLayout.LayoutParams(-1, -2));
@@ -983,15 +998,15 @@ public final class MainActivity extends Activity implements BrowserController.Li
         card.setOnClickListener(v -> navigate(favorite.url));
         card.setOnLongClickListener(v -> {
             if (fromAccount) {
-                dialogBuilder().setTitle(favorite.name).setItems(new String[]{"원본 즐겨찾기 관리"},
-                        (dialog, which) -> openAccountFavorites()).show();
+                showAuxiliaryDialog(dialogBuilder().setTitle(favorite.name).setItems(new String[]{"원본 즐겨찾기 관리"},
+                        (dialog, which) -> openAccountFavorites()).create());
                 return true;
             }
-            dialogBuilder().setTitle(favorite.name)
+            showAuxiliaryDialog(dialogBuilder().setTitle(favorite.name)
                     .setItems(new String[]{"이름 바꾸기", "목록에서 제거"}, (dialog, which) -> {
                         if (which == 0) renameFavorite(favorite);
                         else { favorites.remove(favorite); saveFavorites(); rebuildHome(); }
-                    }).show();
+                    }).create());
             return true;
         });
     }
@@ -1073,16 +1088,21 @@ public final class MainActivity extends Activity implements BrowserController.Li
             if (targets.isEmpty()) { toast("먼저 글을 쓸 " + theme.groupNoun + "을 열어주세요"); showExplore(); return; }
             String[] names = new String[targets.size()];
             for (int i = 0; i < targets.size(); i++) names[i] = theme.labelFor(targets.get(i).name);
-            dialogBuilder().setTitle("어디에 글을 쓸까요?")
+            showAuxiliaryDialog(dialogBuilder().setTitle("어디에 글을 쓸까요?")
                     .setItems(names, (dialog, position) -> {
                         String targetUrl = targets.get(position).url;
-                        guardComposerNavigation(() -> {
-                            currentBrowser().setOriginalMode(false);
+                        Runnable startCompose = () -> {
+                            discardDetailBrowser();
+                            primaryError = null;
+                            if (errorBanner != null) errorBanner.setVisibility(View.GONE);
+                            browser.setOriginalMode(false);
                             setBrowserVisible(true);
                             hideComposeForNavigation();
-                            currentBrowser().openBoardForWriting(targetUrl);
-                        });
-                    }).setNegativeButton("닫기", null).show();
+                            browser.openBoardForWriting(targetUrl);
+                        };
+                        if (detailBrowser != null) guardAllPanesAndSnapshot(startCompose);
+                        else guardComposerNavigation(startCompose);
+                    }).setNegativeButton("닫기", null).create());
         } else { hideComposeForNavigation(); currentBrowser().openComposer(); }
     }
 
@@ -1150,7 +1170,8 @@ public final class MainActivity extends Activity implements BrowserController.Li
             boolean focused = input.hasFocus();
             dialog.dismiss();
             showExplore(current);
-            EditText replacement = adaptiveDialog.getWindow().getDecorView().findViewWithTag("text-input");
+            EditText replacement = adaptiveDialog != null && adaptiveDialog.getWindow() != null
+                    ? adaptiveDialog.getWindow().getDecorView().findViewWithTag("text-input") : null;
             if (replacement != null) {
                 if (start >= 0 && end >= 0) replacement.setSelection(Math.min(start, replacement.length()), Math.min(end, replacement.length()));
                 if (focused) replacement.requestFocus(); else replacement.clearFocus();
@@ -1497,6 +1518,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
             adapter.notifyDataSetChanged();
             status.setText(heads.isEmpty() ? "이 화면에서 선택할 말머리를 찾지 못했어요." : prompt);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!heads.isEmpty());
+            sizeAdaptiveDialog(dialog);
         });
     }
 
@@ -1548,7 +1570,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
         LinearLayout panel = vertical(); panel.setPadding(dp(24), dp(10), dp(24), dp(12)); panel.addView(name);
         AlertDialog dialog = dialogBuilder().setTitle(entry == null ? "새 계정 공간" : "계정 이름 바꾸기").setView(panel)
                 .setNegativeButton("취소", null).setPositiveButton(entry == null ? "추가하고 로그인" : "저장", null).create();
-        dialog.show(); tintDialogActions(dialog);
+        showAuxiliaryDialog(dialog);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String label = name.getText().toString().trim();
             if (label.isEmpty()) { name.setError("이름을 입력해주세요."); return; }
@@ -1766,6 +1788,10 @@ public final class MainActivity extends Activity implements BrowserController.Li
             toast("글 보관함에 저장했어요");
             return;
         }
+        if (!UrlPolicy.isDcHttps(url) || UrlPolicy.isAuthenticationPage(url) || UrlPolicy.isEditorPage(url)) {
+            toast("이 페이지는 홈 화면에 저장할 수 없어요");
+            return;
+        }
         for (Favorite favorite : favorites) {
             if (favorite.url.equals(url)) { toast("이미 저장되어 있어요"); return; }
         }
@@ -1784,8 +1810,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
             dialog.dismiss();
             toast("홈 화면에 저장했어요");
         }));
-        dialog.show();
-        tintDialogActions(dialog);
+        showAuxiliaryDialog(dialog);
     }
 
     private void renameFavorite(Favorite favorite) {
@@ -1804,7 +1829,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
             rebuildHome();
             dialog.dismiss();
         }));
-        dialog.show();
+        showAuxiliaryDialog(dialog);
     }
 
     private void showAbout() {
@@ -1827,8 +1852,8 @@ public final class MainActivity extends Activity implements BrowserController.Li
         body.setPadding(dp(24), dp(10), dp(24), dp(20));
         body.setLineSpacing(dp(4), 1f);
         scroll.addView(body);
-        dialogBuilder().setTitle("앱 정보 · 개인정보").setView(scroll)
-                .setPositiveButton("확인", null).show();
+        showAuxiliaryDialog(dialogBuilder().setTitle("앱 정보 · 개인정보").setView(scroll)
+                .setPositiveButton("확인", null).create());
     }
 
     private void loadFavorites() {
@@ -2014,8 +2039,8 @@ public final class MainActivity extends Activity implements BrowserController.Li
 
     @Override protected void onPause() {
         activityResumed = false;
-        if (browser != null) browser.onPause(); primaryResumed = false;
-        if (detailBrowser != null) detailBrowser.onPause(); detailResumed = false;
+        if (browser != null && primaryResumed) browser.onPause(); primaryResumed = false;
+        if (detailBrowser != null && detailResumed) detailBrowser.onPause(); detailResumed = false;
         if (browser != null) browser.pauseTimers();
         super.onPause();
     }
@@ -2028,6 +2053,7 @@ public final class MainActivity extends Activity implements BrowserController.Li
         accountSwitchGeneration++;
         if (communityDialog != null) { communityDialog.dismiss(); communityDialog = null; }
         if (userActionDialog != null) { userActionDialog.dismiss(); userActionDialog = null; }
+        if (auxiliaryDialog != null) { auxiliaryDialog.dismiss(); auxiliaryDialog = null; }
         launcherChangeGeneration++;
         launcherChangePending = false;
         if (launcherTimeout != null && root != null) root.removeCallbacks(launcherTimeout);
@@ -2062,6 +2088,16 @@ public final class MainActivity extends Activity implements BrowserController.Li
     private boolean compactLayout() {
         Configuration configuration = getResources().getConfiguration();
         return configuration.screenWidthDp < 360 || configuration.fontScale * fontScale > 1.5f;
+    }
+
+    private void showAuxiliaryDialog(AlertDialog dialog) {
+        if (isFinishing() || isDestroyed()) return;
+        if (auxiliaryDialog != null && auxiliaryDialog.isShowing()) auxiliaryDialog.dismiss();
+        auxiliaryDialog = dialog;
+        dialog.setOnDismissListener(ignored -> { if (auxiliaryDialog == dialog) auxiliaryDialog = null; });
+        dialog.show();
+        tintDialogActions(dialog);
+        sizeAdaptiveDialog(dialog);
     }
 
     private void showAdaptiveDialog(AlertDialog dialog, Runnable rebuild) {

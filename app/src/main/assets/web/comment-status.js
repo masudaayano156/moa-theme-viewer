@@ -4,6 +4,22 @@
   if (window.top !== window || location.origin !== 'https://m.dcinside.com' ||
       !/^\/(?:board|mini|person)\/[\w-]+\/\d+\/?$/.test(location.pathname)) return;
 
+  var recentEditor = null;
+  var recentTime = 0;
+
+  function rememberEditor(event) {
+    var target = event.target;
+    var editor = target && target.closest && target.closest('.comment-write');
+    if (editor) { recentEditor = editor; recentTime = Date.now(); }
+  }
+
+  if (!window.__moaCommentStatusListeners) {
+    window.__moaCommentStatusListeners = true;
+    ['pointerdown', 'click', 'submit', 'focusin'].forEach(function (type) {
+      document.addEventListener(type, rememberEditor, true);
+    });
+  }
+
   function attach() {
     if (window.__moaCommentStatus || typeof window.jQuery !== 'function') return;
     var latest = new WeakMap();
@@ -22,10 +38,17 @@
       attempt.notice = notice;
     }
 
+    function sameOriginPath(raw) {
+      if (typeof raw !== 'string' || !raw) return '';
+      try {
+        var parsed = new URL(raw, location.href);
+        return parsed.origin === location.origin ? parsed.pathname : '';
+      } catch (_) { return ''; }
+    }
+
     window.jQuery(document).on('ajaxSend.moaCommentStatus', function (event, request, settings) {
-      if (settings.type !== 'POST') return;
-      var url = settings.url;
-      if (url.startsWith(location.origin + '/')) url = url.slice(location.origin.length);
+      if (!settings || String(settings.type || '').toUpperCase() !== 'POST') return;
+      var url = sameOriginPath(settings.url);
       if (url === '/ajax/response-comment' || url === '/ajax/img_comment') {
         var mainList = url === '/ajax/response-comment';
         var version = mainList ? ++mainListVersion : 0;
@@ -48,7 +71,8 @@
       }
       if (url !== '/ajax/comment-write') return;
       var main = document.getElementById('comment_write');
-      var editor = document.activeElement && document.activeElement.closest('.comment-write');
+      var editor = document.activeElement && document.activeElement.closest && document.activeElement.closest('.comment-write');
+      if (!editor && recentEditor && recentEditor.isConnected && Date.now() - recentTime < 15000) editor = recentEditor;
       if (!editor && main) editor = main.closest('.comment-write');
       if (!editor) return;
       var previous = latest.get(editor);
@@ -70,6 +94,8 @@
   }
 
   attach();
-  if (!window.__moaCommentStatus && document.readyState === 'loading')
-    document.addEventListener('DOMContentLoaded', attach, {once:true});
+  if (!window.__moaCommentStatus) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', attach, {once:true});
+    window.addEventListener('load', attach, {once:true});
+  }
 })();

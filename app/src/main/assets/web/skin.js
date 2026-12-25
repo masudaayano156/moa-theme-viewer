@@ -275,17 +275,24 @@
       });
       if (marker) authorNode = parts.find(function (part) { return part.contains(marker); });
     }
-    if (!authorNode && parts.length >= 4 && entryDate(words(parts[2])) &&
-        parts.slice(3).some(function (part) { return /^(?:조회|추천)\s/.test(words(part)); })) {
-      // Native mobile anonymous rows have category, author, time, and counts.
-      // Require that complete structure instead of mistaking a category or
-      // count for an author when a source row has incomplete metadata.
-      authorNode = parts[1];
-    }
     if (!authorNode) {
       authorNode = Array.from(original.querySelectorAll('.list-nick,.gall-writer')).find(function (candidate) {
         return !candidate.closest('.subjectin') && displayedMetadata(candidate,original);
       }) || null;
+    }
+    var hasDeclaredAuthor = Boolean(Array.from(original.querySelectorAll('.list-nick,.gall-writer,.writer,.nickname,.nick')).find(function (candidate) {
+      return !candidate.closest('.subjectin,.blockInfo');
+    }));
+    if (!authorNode && !hasDeclaredAuthor && parts.length >= 4 && entryDate(words(parts[2])) &&
+        parts.slice(3).some(function (part) { return /^(?:조회|추천)\s/.test(words(part)); })) {
+      // Native mobile anonymous rows with a head have category, author, time, and counts.
+      authorNode = parts[1];
+    } else if (!authorNode && !hasDeclaredAuthor && parts.length >= 3 && entryDate(words(parts[1])) &&
+        parts[0].querySelector('.sp-nick,.sp_hitnickcon,.ip') &&
+        !entryDate(words(parts[0])) && !/^(?:조회|추천)(?:수)?\s/.test(words(parts[0])) &&
+        parts.slice(2).some(function (part) { return /^(?:조회|추천)\s/.test(words(part)); })) {
+      // Headless galleries render anonymous rows in #view_next as author (with .ip/.sp-nick), time, and counts.
+      authorNode = parts[0];
     }
     if (authorNode && !displayedMetadata(authorNode,original)) authorNode = null;
     var markers = authorNode ? Array.from(authorNode.querySelectorAll(authorMarkerSelector)).filter(function (marker) {
@@ -351,13 +358,16 @@
       var value = counters.find(function (part) { return pattern.test(part); });
       return value ? pattern.exec(value)[1] : null;
     };
-    var imageSource = original.querySelector('img[data-src],.thumb img,.thum img,.thum-img img,.thumbnail img');
+    var imageCandidates = original.querySelectorAll('img[data-src],.thumb img,.thum img,.thum-img img,.thumbnail img');
+    var imageSource = null;
     var imageUrl = '';
-    var address = imageSource && ((imageSource.getAttribute('data-src') || '').trim() || (imageSource.getAttribute('src') || '').trim());
-    if (address) {
+    for (var imgIndex = 0; imgIndex < imageCandidates.length; imgIndex++) {
+      var candidate = imageCandidates[imgIndex];
+      var address = (candidate.getAttribute('data-src') || '').trim() || (candidate.getAttribute('src') || '').trim();
+      if (!address) continue;
       try {
-        var parsed = new URL(address, imageSource.baseURI);
-        if (parsed.protocol === 'https:') imageUrl = parsed.href;
+        var parsed = new URL(address, candidate.baseURI);
+        if (parsed.protocol === 'https:') { imageSource = candidate; imageUrl = parsed.href; break; }
       } catch (_) { }
     }
     var commentLink = original.querySelector('a.rt');

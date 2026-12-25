@@ -6,8 +6,8 @@
   var selectors = ['#writeForm #subject', '#writeForm #textbox', '#comment_write #comment_memo'];
   // These original cloned editors have no stable restoration target. Track
   // their edits for the navigation prompt without adding them to saved drafts.
-  var replySelector = 'form#comment_write_reple textarea#comment_memo_reple,form#comment_write_mention textarea#comment_memo_reple,' +
-    'form#comment_write_modify textarea#comment_memo_modify,form[id^="comment_write_img"] textarea[name="comment_memo_img"]';
+  var replySelector = 'form[id^="comment_write_reple"] textarea[id^="comment_memo_reple"],form[id^="comment_write_mention"] textarea[id^="comment_memo_reple"],' +
+    'form[id^="comment_write_modify"] textarea[id^="comment_memo_modify"],form[id^="comment_write_img"] textarea[name="comment_memo_img"]';
   var trackedSelector = selectors.join(',') + ',' + replySelector;
   var baseline = null, interacted = false, startedEarly = document.readyState === 'loading';
   var originals = new WeakMap(), activeComment = null, requestedComment = '', keyboardFocus = null;

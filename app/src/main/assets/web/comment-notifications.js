@@ -67,7 +67,8 @@
         pollStarted = true;
         if (!active() || !supported() || !siteAlertsAllowed()) { stopSitePoll(); return false; }
         armSitePoll();
-        if (Date.now() - lastPoll < 90000) return false;
+        // Tolerate minor browser timer jitter (~1s) so a 90s interval never skips a full cycle.
+        if (Date.now() - lastPoll < 89000) return false;
         lastPoll = Date.now();
         // The original creates its interval when this increments to 1 and
         // stops after 3. We own that same single slot and retain its cadence.

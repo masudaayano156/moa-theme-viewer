@@ -99,8 +99,13 @@
     }
     // Only mark a source media node. We do not clone an image, download another
     // article, reorder authored paragraphs or move a nested advertising slot.
-    var media = body.querySelector('img:not(.emoji),video,iframe');
-    if (media && !media.closest('[class*="adv-"],ins,[id*="ad_"]')) annotate(media,'data-moa-detail-media','true');
+    var mediaCandidates = body.querySelectorAll('img:not(.emoji),video,iframe');
+    for (var m = 0; m < mediaCandidates.length; m++) {
+      if (!mediaCandidates[m].closest('[class*="adv-"],ins,[id*="ad_"]')) {
+        annotate(mediaCandidates[m],'data-moa-detail-media','true');
+        break;
+      }
+    }
     // A photo caption follows the untouched media/body. Only the title is
     // copied; authored paragraphs, media nodes and their order are preserved.
     var caption = piece('article-caption',body.parentElement,'div','moa-detail-caption',body.nextSibling);
@@ -124,6 +129,10 @@
       var replyHeading = piece('reply-heading',replyForm,'div','moa-detail-reply-heading',replyForm.firstChild);
       text(replyHeading,config.reply); annotate(replyForm,'data-moa-reply-surface','true');
     }
+    // Remove cloned detail-owned elements if the site cloned #comment_write for replies.
+    document.querySelectorAll('[data-moa-detail-owned="true"]').forEach(function (node) {
+      if (!generated.has(node)) node.remove();
+    });
     return true;
   }
   function compose(config) {
@@ -159,6 +168,9 @@
   function disable() {
     actionObservers.forEach(function (watcher) { watcher.disconnect(); }); actionObservers.clear();
     generated.forEach(function (element) { element.remove(); }); generated.clear(); pieces.clear();
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('[data-moa-detail-owned="true"]').forEach(function (node) { node.remove(); });
+    }
     changes.forEach(function (edits,element) { edits.forEach(function(edit,key) {
       if (element.getAttribute(key) !== edit.value) return;
       if (edit.before === null) element.removeAttribute(key); else element.setAttribute(key,edit.before);

@@ -15,6 +15,7 @@
   var observer = null, interval = null, gone = false, scheduled = false, rendered = '', lastState = '';
   var returnFocus = null, panelAccount = '', panelPage = '';
   var lastReceipt = 0;
+  var lastCacheKey = '', lastInboxRaw = null, lastSiteRaw = null;
 
   function empty() { return {version:1, items:[], deleted:[], clearedBefore:0}; }
   function supported() {
@@ -166,7 +167,7 @@
         if (!id || !/^[1-9][0-9]{0,18}$/.test(number)) return;
         var route = id[1] === 'mi' ? 'mini' : id[1] === 'pr' ? 'person' : 'board';
         var url = '/' + route + '/' + id[2] + '/' + number;
-        if (value.comment_no !== undefined && value.comment_no !== null && value.comment_no !== '') {
+        if (value.comment_no !== undefined && value.comment_no !== null && value.comment_no !== '' && String(value.comment_no) !== '0') {
           var comment = String(value.comment_no); if (!/^[1-9][0-9]{0,18}$/.test(comment)) return;
           url += '?comment=' + comment;
         }
@@ -252,6 +253,10 @@
         event.preventDefault(); if (!allowed()) return;
         var current = currentItem(item); if (!current) return;
         var url = safeUrl(current.url); if (!url) return;
+        if (window.MoaDrafts && typeof window.MoaDrafts.navigationState === 'function') {
+          var nav = window.MoaDrafts.navigationState(location.href);
+          if (nav && nav.state === 'dirty' && !window.confirm('작성 중인 내용을 두고 알림으로 이동할까요?')) return;
+        }
         current.read = true;
         save(); detach(false); notify(); location.assign(url);
       });
@@ -315,9 +320,21 @@
     if (forceNative === true) lastState = '';
     var owner = account(), page = location.href;
     if (!active()) { detach(false); if (interval !== null) clearInterval(interval); interval = null; lastState = ''; return false; }
-    if (owner !== currentAccount || page !== currentPage) { detach(false); currentAccount = owner; currentPage = page; rendered = ''; lastState = ''; }
-    data = load(owner);
-    if (importSite()) save();
+    if (owner !== currentAccount || page !== currentPage) { detach(false); currentAccount = owner; currentPage = page; rendered = ''; lastState = ''; lastCacheKey = ''; }
+    var inboxRaw = null, siteRaw = null, canReadStorage = true;
+    if (owner && !dirty.has(owner)) {
+      try { inboxRaw = localStorage.getItem(prefix + owner); siteRaw = localStorage.getItem('alarm_notification_' + owner); }
+      catch (_) { canReadStorage = false; }
+    } else canReadStorage = false;
+    var cacheKey = owner + '|' + page;
+    if (!canReadStorage || cacheKey !== lastCacheKey || inboxRaw !== lastInboxRaw || siteRaw !== lastSiteRaw) {
+      data = load(owner);
+      if (importSite()) save();
+      if (owner && !dirty.has(owner)) {
+        try { lastInboxRaw = localStorage.getItem(prefix + owner); lastSiteRaw = localStorage.getItem('alarm_notification_' + owner); lastCacheKey = cacheKey; }
+        catch (_) { lastCacheKey = ''; }
+      } else lastCacheKey = '';
+    }
     if (interval === null) interval = setInterval(refresh, 1500);
     render(); notify(); return true;
   }

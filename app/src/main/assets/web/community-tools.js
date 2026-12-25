@@ -101,8 +101,8 @@
       if (!Array.isArray(items)) return [];
       return items.slice(0, 200).filter(function (item) {
         return item && (note ? identityKinds : ['word'].concat(identityKinds)).indexOf(item.kind) >= 0 &&
-          clean(item.value, 120, false) && (!note || clean(item.text, 200, false));
-      }).map(function (item) { return {kind: item.kind, value: clean(item.value, 120, false), text: note ? clean(item.text, 200, false) : ''}; });
+          clean(item.value, 120, false) && (!note || clean(item.text, 200, true).trim());
+      }).map(function (item) { return {kind: item.kind, value: clean(item.value, 120, false), text: note ? clean(item.text, 200, true).trim() : ''}; });
     };
     return {rules: valid(input.rules, false), notes: valid(input.notes, true),
       hiddenHeadsBoard: clean(input.hiddenHeadsBoard, 90, false),
@@ -149,14 +149,26 @@
     if (!source || row.matches('.adv-inner') || source.querySelector('.ntc-line-ad')) return null;
     var title = source.querySelector('a.lt .subjectin');
     var author = Array.from(source.querySelectorAll('.list-nick,.gall-writer')).find(function (candidate) {
-      return !candidate.closest('.subjectin,.blockInfo,[hidden],[aria-hidden="true"]');
+      return !candidate.closest('.subjectin,.blockInfo,[hidden],[aria-hidden="true"]') &&
+        candidate.style.display !== 'none' && candidate.style.visibility !== 'hidden';
     });
-    // The article's next-post list renders the writer cell without list-nick.
-    // Verify the adjacent date/count cells before treating a cell as a writer.
-    if (!author && row.parentElement.id === 'view_next') {
+    var hasDeclaredAuthor = Boolean(Array.from(source.querySelectorAll('.list-nick,.gall-writer,.writer,.nickname,.nick')).find(function (candidate) {
+      return !candidate.closest('.subjectin,.blockInfo');
+    }));
+    // The article's next-post list (and some headless lists) render the writer
+    // cell without list-nick. Verify the adjacent date/count cells before
+    // treating a cell as a writer, for both headed and headless galleries.
+    if (!author && !hasDeclaredAuthor) {
       var metadata = source.querySelector('.ginfo'), cells = metadata && metadata.children;
-      if (cells && cells.length >= 4 && /^(?:(?:\d{2,4}[./-])?\d{1,2}[./-]\d{1,2}|\d{1,2}:\d{2})(?:\s|$)/.test(plain(cells[2])) &&
-          Array.prototype.slice.call(cells, 3).some(function (cell) { return /^(?:조회|추천)\s/.test(plain(cell)); })) author = cells[1];
+      if (cells && cells.length >= 4 && headDate(cells[2]) &&
+          Array.prototype.slice.call(cells, 3).some(function (cell) { return /^(?:조회|추천)\s/.test(plain(cell)); })) {
+        author = cells[1];
+      } else if (cells && cells.length >= 3 && headDate(cells[1]) &&
+          cells[0].querySelector('.sp-nick,.sp_hitnickcon,.ip') &&
+          !headDate(cells[0]) && !/^(?:조회|추천)(?:수)?\s/.test(plain(cells[0])) &&
+          Array.prototype.slice.call(cells, 2).some(function (cell) { return /^(?:조회|추천)\s/.test(plain(cell)); })) {
+        author = cells[0];
+      }
     }
     if (!title) return null;
     if (!author) return {source:source, identity:{}, text:plain(title), targets:[]};
@@ -386,6 +398,13 @@
       wrap.append(button, status); editor.insertAdjacentElement('afterend', wrap); tools.set(editor, wrap);
     });
     tools.forEach(function (wrap, editor) { if (!wanted.has(editor)) { wrap.remove(); tools.delete(editor); } });
+    // DC clones .comment-write to create reply/edit forms. Remove any cloned
+    // affix toolbars that do not belong to our live tracked editors.
+    var liveTools = new Set();
+    tools.forEach(function (wrap) { liveTools.add(wrap); });
+    document.querySelectorAll('[' + owned + '="tools"]').forEach(function (node) {
+      if (!liveTools.has(node)) node.remove();
+    });
   }
   function installStyle() {
     if (style && style.isConnected) return;
@@ -434,6 +453,9 @@
     restoreUnused(blocked, new Set(), blockedMark); restoreUnused(hiddenImages, new Set(), imageMark);
     notes.forEach(function (label) { label.remove(); }); notes.clear();
     tools.forEach(function (wrap) { wrap.remove(); }); tools.clear();
+    if (typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('[' + owned + '="tools"]').forEach(function (node) { node.remove(); });
+    }
     gifs.forEach(function (state, image) { removeGif(image, state); });
     if (style) style.remove(); style = null;
     // Inserted draft text belongs to the user and remains untouched on disable.

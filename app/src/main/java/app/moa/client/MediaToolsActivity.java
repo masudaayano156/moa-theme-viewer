@@ -55,7 +55,7 @@ public final class MediaToolsActivity extends Activity {
     private volatile int generation;
     private volatile boolean destroyed;
     private Future<?> task;
-    private boolean standalone, singlePhoto, allowGif, busy, pickingImages, updating;
+    private boolean standalone, singlePhoto, allowGif, dark, busy, pickingImages, updating;
     private int selected, formatIndex, delayIndex = 2;
     private boolean loop = true;
     private Bitmap previewBitmap;
@@ -110,7 +110,8 @@ public final class MediaToolsActivity extends Activity {
         singlePhoto = standalone || getIntent().getBooleanExtra(EXTRA_SINGLE_PHOTO, false);
         allowGif = getIntent().getBooleanExtra(EXTRA_GIF, true);
         SharedPreferences preferences = getSharedPreferences("moa_preferences", MODE_PRIVATE);
-        colors = ThemeSpec.fromId(preferences.getString("theme", "mail")).palette(preferences.getBoolean("dark", false));
+        dark = preferences.getBoolean("dark", false);
+        colors = ThemeSpec.fromId(preferences.getString("theme", "mail")).palette(dark);
         if (CommunityOptions.accentIndex(this)>=0) colors=colors.withAccent(CommunityOptions.accentColor(this,colors.accent));
         ArrayList<Uri> initial = null;
         try { initial = state == null ? getIntent().getParcelableArrayListExtra(EXTRA_INPUT) : state.getParcelableArrayList("images"); }
@@ -189,6 +190,21 @@ public final class MediaToolsActivity extends Activity {
         status = label("사진을 선택한 뒤 자르기와 크기를 조절해주세요.", 14, false); status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE); body.addView(status);
         Button close = button("닫기", this::finish); controls.remove(close); body.addView(close);
         scroll.addView(body, new ScrollView.LayoutParams(-1, -2)); root.addView(scroll, new LinearLayout.LayoutParams(-1, -1)); setContentView(root);
+        updateSystemColors();
+    }
+
+    private void updateSystemColors() {
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(colors.surface);
+        int flags = getWindow().getDecorView().getSystemUiVisibility();
+        if (dark) flags &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        else flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+        if (Build.VERSION.SDK_INT >= 30 && getWindow().getInsetsController() != null) {
+            int appearances = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : appearances, appearances);
+        }
     }
 
     private TextView label(String text, int sp, boolean bold) {
@@ -206,8 +222,19 @@ public final class MediaToolsActivity extends Activity {
     }
     private interface Selection { void select(int position); }
     private Spinner spinner(String[] values, Selection selection) {
-        Spinner spinner = new Spinner(this); ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, values);
+        Spinner spinner = new Spinner(this);
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, values) {
+            @Override public View getView(int position, View convertView, android.view.ViewGroup parent) {
+                TextView result = (TextView) super.getView(position, convertView, parent);
+                result.setTextColor(colors.text); return result;
+            }
+            @Override public View getDropDownView(int position, View convertView, android.view.ViewGroup parent) {
+                TextView result = (TextView) super.getDropDownView(position, convertView, parent);
+                result.setTextColor(colors.text); result.setBackgroundColor(colors.surface); result.setMinHeight(dp(48)); return result;
+            }
+        };
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); spinner.setAdapter(adapter); spinner.setMinimumHeight(dp(48));
+        spinner.setPopupBackgroundDrawable(new android.graphics.drawable.ColorDrawable(colors.surface));
         spinner.setBackgroundTintList(ColorStateList.valueOf(colors.accent));
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {

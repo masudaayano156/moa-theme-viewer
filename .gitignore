@@ -222,3 +222,14 @@
 !/verification/reports/v0.9.5-ci.json
 !/verification/reports/v0.9.5-codeql.json
 !/verification/reports/v0.9.5-ai-review.json
+!/verification/releases/v0.9.6.json
+!/verification/reports/v0.9.6-apk.json
+!/verification/reports/v0.9.6-rebuild.json
+!/verification/reports/v0.9.6-review.json
+!/verification/reports/v0.9.6-secret-exclusion.json
+!/verification/reports/v0.9.6-virustotal.json
+!/verification/reports/v0.9.6-dependencies.cdx.json
+!/verification/reports/v0.9.6-dependencies-osv.json
+!/verification/reports/v0.9.6-ci.json
+!/verification/reports/v0.9.6-codeql.json
+!/verification/reports/v0.9.6-ai-review.json

@@ -332,6 +332,10 @@ public final class CommunityToolsDialog {
                 ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert)
                 .setTitle(title).setNegativeButton("취소", null).setPositiveButton("삭제", (which, button) -> action.run()).create();
         confirmation.show();
+        if (confirmation.getWindow() != null) {
+            confirmation.getWindow().setBackgroundDrawable(new ColorDrawable(colors.surface));
+            resize();
+        }
         confirmation.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(colors.accent);
         confirmation.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(colors.accent);
     }

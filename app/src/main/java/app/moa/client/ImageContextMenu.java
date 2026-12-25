@@ -71,8 +71,20 @@ final class ImageContextMenu {
         Metadata(String mime, String disposition) { this.mime = mime; this.disposition = disposition; }
     }
 
+    static boolean isDcMediaHost(String value) {
+        if (value == null || value.length() > 8192) return false;
+        try {
+            URI uri = new URI(value);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getRawUserInfo() != null
+                    || (uri.getPort() != -1 && uri.getPort() != 443) || uri.getRawFragment() != null) return false;
+            String host = uri.getHost().toLowerCase(Locale.ROOT);
+            return host.equals("dcinside.co.kr") || host.endsWith(".dcinside.co.kr");
+        } catch (Exception invalid) { return false; }
+    }
+
     static Metadata metadata(String url, String contentType, String disposition) {
         String mime = contentType == null ? "" : contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+        if ("image/jpg".equals(mime)) mime = "image/jpeg";
         String filename = URLUtil.guessFileName(url, disposition, null);
         if (disposition != null) {
             Matcher extended = UTF8_FILENAME.matcher(disposition);

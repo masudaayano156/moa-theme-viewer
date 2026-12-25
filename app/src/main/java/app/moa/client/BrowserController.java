@@ -116,6 +116,7 @@ public final class BrowserController {
     private int generationBeforeWritingLoad;
     private int lastDraftPromptGeneration = -1;
     private AlertDialog draftDialog;
+    private AlertDialog externalDialog;
     private long draftRestoreProbeGeneration;
     private long draftCaptureSequence, lastAppliedDraftCapture;
     private AlertDialog imageMenu;
@@ -215,7 +216,7 @@ public final class BrowserController {
     private void checkPullRefreshDocument(java.util.function.Consumer<Boolean> result) {
         PageContext context = new PageContext();
         String query = "(()=>{if(document.getElementById('moa-notification-inbox'))return false;const active=document.activeElement;if(active&&(active.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)))return false;"
-                + "return !Array.from(document.querySelectorAll('#galleryConfig,.layer-center-popup,.layer-zoom-popup,[role=dialog],.modal')).some(el=>{"
+                + "return !Array.from(document.querySelectorAll('#galleryConfig,.layer-center-popup,.layer-zoom-popup,.layer-popup-inner,#dcconBoxComment,#txtconBoxComment,#minor_info_pop,#major_info_pop,#userMemoPopup,[role=dialog],.modal')).some(el=>{"
                 + "const style=getComputedStyle(el);return el.getClientRects().length&&style.display!=='none'&&style.visibility!=='hidden';});})()";
         try { web.evaluateJavascript(query, value -> result.accept(context.isCurrent() && "true".equals(value))); }
         catch (RuntimeException unavailableRenderer) { result.accept(false); }
@@ -745,6 +746,9 @@ public final class BrowserController {
                 gate.committed = true;
                 if (gate.failed && !isShowingChallenge()) showPresentationCover(true, presentationMessage.getText().toString());
                 else gate.probe();
+            } else if (original && !peerPageStale && !peerIdentityWaiting && !isShowingChallenge()
+                    && UrlPolicy.canTheme(url) && !communityScript.isEmpty()) {
+                web.evaluateJavascript(onCurrentRoute(url, communitySource(url)), null);
             }
         }
         @Override public void onPageFinished(WebView view, String url) {
@@ -842,7 +846,8 @@ public final class BrowserController {
             Map<String, String> headers = response.getResponseHeaders();
             if (headers == null || !"text/html".equalsIgnoreCase(response.getMimeType())) return false;
             for (Map.Entry<String, String> header : headers.entrySet()) {
-                if ("cf-mitigated".equalsIgnoreCase(header.getKey()) && "challenge".equals(header.getValue())) return true;
+                if ("cf-mitigated".equalsIgnoreCase(header.getKey())
+                        && header.getValue() != null && "challenge".equalsIgnoreCase(header.getValue().trim())) return true;
             }
             return false;
         }
@@ -1746,15 +1751,19 @@ public final class BrowserController {
                     listener.onError("열 수 없는 링크 형식입니다."); return;
                 }
                 boolean officialDcApp = "dcapp".equals(targetScheme) && "com.dcinside.app.android".equals(intent.getPackage());
-                new AlertDialog.Builder(activity).setTitle(officialDcApp ? "디시 공식앱에서 열기" : "외부 앱 열기")
+                if (externalDialog != null) externalDialog.dismiss();
+                AlertDialog dialog = new AlertDialog.Builder(activity).setTitle(officialDcApp ? "디시 공식앱에서 열기" : "외부 앱 열기")
                     .setMessage(officialDcApp ? "선택한 연결 기능은 디시 공식앱에서 제공됩니다." : "선택한 링크를 다른 앱에서 엽니다.")
-                    .setPositiveButton("열기", (dialog, which) -> {
+                    .setPositiveButton("열기", (d, which) -> {
                         try { activity.startActivity(intent); }
                         catch (ActivityNotFoundException missing) {
                             if (fallback != null && "https".equalsIgnoreCase(Uri.parse(fallback).getScheme())) openExternal(fallback);
                             else listener.onError(officialDcApp ? "디시 공식앱이 설치되어 있지 않아 이 기능을 열 수 없습니다." : "이 기능에 필요한 외부 앱이 설치되어 있지 않습니다.");
                         } catch (Exception ex) { listener.onError("외부 앱을 열 수 없습니다."); }
-                    }).setNegativeButton("취소", null).show();
+                    }).setNegativeButton("취소", null).create();
+                externalDialog = dialog;
+                dialog.setOnDismissListener(ignored -> { if (externalDialog == dialog) externalDialog = null; });
+                dialog.show();
             } else {
                 listener.onError("이 링크는 원본 브라우저 또는 외부 앱에서 확인해 주세요.");
             }
@@ -1815,7 +1824,7 @@ public final class BrowserController {
             }
             ImageContextMenu.Metadata metadata = found;
             handler.post(() -> {
-                if (!selected.current()) return;
+                if (!selected.currentDocument()) return;
                 selected.checkingMetadata = false;
                 if (!Objects.equals(request.cookie, downloadCookie(request.url))) {
                     cancelImageSelection(); listener.onError("로그인 상태가 변경되었어요. 이미지를 다시 선택해 주세요."); return;
@@ -1827,7 +1836,7 @@ public final class BrowserController {
             });
         });
         handler.postDelayed(() -> {
-            if (selected.current() && selected.checkingMetadata) {
+            if (selected.currentDocument() && selected.checkingMetadata) {
                 cancelImageSelection(); listener.onError("이미지 정보 확인이 지연되고 있어요. 잠시 뒤 다시 시도해 주세요.");
             }
         }, 20_000);
@@ -1843,7 +1852,7 @@ public final class BrowserController {
         java.util.concurrent.ScheduledFuture<?> timeout = imageSaveTimeouts.schedule(() -> {
             if (!finished.compareAndSet(false, true)) return;
             handler.post(() -> {
-                if (selected.current()) { cancelImageSelection(); listener.onError(timeError); }
+                if (selected.currentDocument()) { cancelImageSelection(); listener.onError(timeError); }
             });
             HttpURLConnection blocked = active.getAndSet(null);
             if (blocked != null) blocked.disconnect();
@@ -1896,7 +1905,7 @@ public final class BrowserController {
                     if (!finished.compareAndSet(false, true)) throw new ImageSaveLimitException(timeError);
                     complete = true;
                     handler.post(() -> {
-                        if (selected.current()) { cancelImageSelection(); Toast.makeText(activity, "갤러리의 Pictures/Moa에 저장했어요.", Toast.LENGTH_LONG).show(); }
+                        if (selected.currentDocument()) { cancelImageSelection(); Toast.makeText(activity, "갤러리의 Pictures/Moa에 저장했어요.", Toast.LENGTH_LONG).show(); }
                     });
                     return;
                 }
@@ -1906,7 +1915,7 @@ public final class BrowserController {
                         : android.os.SystemClock.elapsedRealtime() >= deadline ? timeError
                         : "이미지를 갤러리에 저장하지 못했어요. 저장 공간과 연결 상태를 확인한 뒤 다시 시도해 주세요.";
                 handler.post(() -> {
-                    if (selected.current()) { cancelImageSelection(); listener.onError(message); }
+                    if (selected.currentDocument()) { cancelImageSelection(); listener.onError(message); }
                 });
             } finally {
                 finished.set(true); timeout.cancel(false); active.set(null);
@@ -1929,7 +1938,7 @@ public final class BrowserController {
         java.util.concurrent.CountDownLatch checked = new java.util.concurrent.CountDownLatch(1);
         java.util.concurrent.atomic.AtomicBoolean allowed = new java.util.concurrent.atomic.AtomicBoolean();
         if (!handler.post(() -> {
-            allowed.set(selected.current() && Objects.equals(request.cookie, downloadCookie(request.url)));
+            allowed.set(selected.currentDocument() && Objects.equals(request.cookie, downloadCookie(request.url)));
             checked.countDown();
         })) return false;
         long deadline = System.nanoTime() + 5_000_000_000L;
@@ -1970,7 +1979,8 @@ public final class BrowserController {
         if (UrlPolicy.isDcHttps(target.toString()) && target.getHost().equalsIgnoreCase(new URL(request.url).getHost())
                 && request.cookie != null) connection.setRequestProperty("Cookie", request.cookie);
         if (UrlPolicy.isDcHttps(request.referrer) && (UrlPolicy.isDcHttps(target.toString())
-                || request.imageOnly && ImageRequestPolicy.isUploadedImage(target.toString())))
+                || request.imageOnly && (ImageRequestPolicy.isUploadedImage(target.toString())
+                || ImageContextMenu.isDcMediaHost(target.toString()))))
             connection.setRequestProperty("Referer", request.referrer);
         return connection;
     }
@@ -2027,14 +2037,24 @@ public final class BrowserController {
     }
 
     private void saveDownload(DownloadRequest request, Uri destination) {
+        final long byteLimit = 200L * 1024 * 1024;
+        final long deadline = android.os.SystemClock.elapsedRealtime() + 180_000;
         Toast.makeText(activity, "파일을 저장하고 있습니다.", Toast.LENGTH_SHORT).show();
         downloadExecutor.execute(() -> {
             HttpURLConnection connection = null;
+            java.util.concurrent.atomic.AtomicReference<HttpURLConnection> active = new java.util.concurrent.atomic.AtomicReference<>();
+            java.util.concurrent.ScheduledFuture<?> timeout = imageSaveTimeouts.schedule(() -> {
+                HttpURLConnection blocked = active.getAndSet(null);
+                if (blocked != null) blocked.disconnect();
+            }, 180_000, java.util.concurrent.TimeUnit.MILLISECONDS);
             try {
                 URL target = new URL(request.url);
                 for (int redirects = 0; redirects < 6; redirects++) {
-                    connection = openDownloadConnection(request, target, "GET", 20000);
-                    connection.setReadTimeout(30000);
+                    int remaining = (int) Math.max(1, deadline - android.os.SystemClock.elapsedRealtime());
+                    if (android.os.SystemClock.elapsedRealtime() >= deadline) throw new java.io.IOException("Download timed out");
+                    connection = openDownloadConnection(request, target, "GET", Math.min(20000, remaining));
+                    active.set(connection);
+                    connection.setReadTimeout(Math.min(30000, remaining));
                     int response = connection.getResponseCode();
                     if (response >= 300 && response < 400) {
                         String next = connection.getHeaderField("Location");
@@ -2043,13 +2063,16 @@ public final class BrowserController {
                         target = new URL(target, next); continue;
                     }
                     long expectedBytes = completeDownloadLength(connection, response);
+                    if (expectedBytes > byteLimit) throw new java.io.IOException("File exceeds size limit");
                     if (request.imageOnly && ImageContextMenu.metadata(target.toString(), connection.getContentType(),
                             connection.getHeaderField("Content-Disposition")) == null) throw new IllegalStateException("Image response required");
                     try (InputStream input = connection.getInputStream(); OutputStream output = activity.getContentResolver().openOutputStream(destination)) {
                         if (output == null) throw new IllegalStateException("No destination");
                         byte[] buffer = new byte[32768]; int count; long bytes = 0;
                         while ((count = input.read(buffer)) != -1) {
-                            if (destroyed || Thread.currentThread().isInterrupted()) throw new java.io.IOException("Download cancelled");
+                            if (destroyed || Thread.currentThread().isInterrupted()
+                                    || android.os.SystemClock.elapsedRealtime() >= deadline) throw new java.io.IOException("Download cancelled");
+                            if (count > byteLimit - bytes) throw new java.io.IOException("File exceeds size limit");
                             if (expectedBytes >= 0 && count > expectedBytes - bytes) throw new java.io.IOException("Invalid file length");
                             output.write(buffer, 0, count);
                             bytes += count;
@@ -2062,7 +2085,7 @@ public final class BrowserController {
                 throw new IllegalStateException("Too many redirects");
             } catch (Exception exception) {
                 handler.post(() -> { if (!destroyed) listener.onError("파일 저장을 완료하지 못했습니다. 저장 위치에 불완전한 파일이 남았을 수 있어요. 다시 저장해 주세요."); });
-            } finally { if (connection != null) connection.disconnect(); }
+            } finally { timeout.cancel(false); active.set(null); if (connection != null) connection.disconnect(); }
         });
     }
 
@@ -2213,8 +2236,7 @@ public final class BrowserController {
             if (after != null && context.isCurrent()
                     && intent == navigationIntentGeneration && foreground == foregroundGeneration) after.run();
         };
-        // Only an explicit discard/move confirmation may proceed when the renderer
-        // stops answering. Ordinary background snapshots never get that permission.
+        // An explicit discard/move confirmation must not stall navigation indefinitely.
         if (allowTimedNavigation) handler.postDelayed(proceed, 1000);
         String capture = draftScript + ";JSON.stringify(window.MoaDrafts?window.MoaDrafts.capture(" + JSONObject.quote(context.url)
             + "):{eligible:false,fields:[]})";
@@ -2307,7 +2329,10 @@ public final class BrowserController {
     public void onPause() {
         if (!destroyed) {
             requestedWritingBoard = null;
-            if (permissionImageSelection == null && grantedImageSelection == null) cancelImageSelection();
+            AlertDialog openImageMenu = imageMenu; imageMenu = null;
+            if (openImageMenu != null) openImageMenu.dismiss();
+            if (permissionImageSelection == null && grantedImageSelection == null
+                    && (imageSelection == null || !imageSelection.downloading)) cancelImageSelection();
             foregroundGeneration++;
             browserPaused = true;
             draftRestoreProbeGeneration++;
@@ -2346,6 +2371,7 @@ public final class BrowserController {
         hideFullscreen();
         documentGeneration++; accountGeneration++;
         dismissDraftDialog();
+        if (externalDialog != null) { externalDialog.dismiss(); externalDialog = null; }
         favoritesGeneration++;
         if (favoritesWeb != null) { container.removeView(favoritesWeb); favoritesWeb.destroy(); favoritesWeb = null; }
         finishFileSelection(null);
